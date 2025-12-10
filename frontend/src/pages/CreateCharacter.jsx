@@ -58,7 +58,7 @@ const CreateCharacter = () => {
   const { saveCharacter, loadCharacter } = useGame();
 
   const [character, setCharacter] = useState({
-    id: null, // Garantindo que o ID exista no estado inicial
+    id: null,
     name: '',
     classId: 'combatente',
     trail: '', 
@@ -85,7 +85,7 @@ const CreateCharacter = () => {
   const currentOrigin = ORIGINS[character.originId];
   const patentData = getPatentData ? getPatentData(character.nex || 5) : { name: 'Recruta', credit: 'Baixo', limits: {} };
 
-  // Cálculo do Limite de Perícias
+  // Cálculo do Limite de Perícias (TRAVA)
   const getSkillLimitCalc = () => {
       const int = character.attributes.int;
       if (character.classId === 'combatente') return 5 + int;
@@ -99,7 +99,7 @@ const CreateCharacter = () => {
   const ritualLimit = getRitualLimit ? getRitualLimit(character) : 0;
   const powerLimit = getPowerLimit ? getPowerLimit(character.nex) : 0;
 
-  // --- LÓGICA DE CLIQUE NA PERÍCIA (CORRIGIDA E SEGURA) ---
+  // --- LÓGICA DE CLIQUE NA PERÍCIA (CORRIGIDA PARA FORÇAR ATUALIZAÇÃO) ---
   const handleSkillToggle = (skillId) => {
     const currentDegree = character.trainedSkills[skillId];
     const nex = character.nex;
@@ -125,11 +125,11 @@ const CreateCharacter = () => {
         if (nex >= 70) nextDegree = 'Expert';
         else nextDegree = null; // Remove
     } else {
-        // Se é Expert, remove
+        // Expert -> Remove
         nextDegree = null;
     }
 
-    // 3. ATUALIZA O ESTADO (MÉTODO SEGURO DE REMOÇÃO)
+    // 3. ATUALIZA O ESTADO
     setCharacter(prev => {
       const newSkills = { ...prev.trainedSkills };
       
@@ -137,8 +137,9 @@ const CreateCharacter = () => {
           // Adiciona ou Atualiza
           newSkills[skillId] = nextDegree;
       } else {
-          // Remove (Deleta a chave completamente)
-          delete newSkills[skillId];
+          // IMPORTANTE: Definimos como null em vez de delete
+          // Isso força o banco de dados a sobrescrever o valor antigo com nulo
+          newSkills[skillId] = null;
       }
       
       return { ...prev, trainedSkills: newSkills };
@@ -150,14 +151,13 @@ const CreateCharacter = () => {
       loadCharacter(id).then((data) => {
         if (data) {
             let formattedSkills = data.trainedSkills;
-            // Correção para formatos antigos
             if (Array.isArray(data.trainedSkills)) {
                 formattedSkills = {};
                 data.trainedSkills.forEach(s => formattedSkills[s] = 'Treinado');
             }
             setCharacter({ 
                 ...data,
-                id: id, // Garante que o ID do parâmetro seja usado
+                id: id,
                 trainedSkills: formattedSkills || {}, 
                 powers: data.powers || [],
                 avatarScale: data.avatarScale || 1,
@@ -175,15 +175,14 @@ const CreateCharacter = () => {
     setCharacter(prev => {
         let newSkills = { ...prev.trainedSkills };
         
-        // Remove bônus da origem antiga
+        // Remove bônus da origem antiga (setando para null para apagar do banco)
         if (oldOriginId && ORIGINS[oldOriginId]) {
             const oldOrigin = ORIGINS[oldOriginId];
             if (oldOrigin.bonusSkills) {
                 oldOrigin.bonusSkills.forEach(skillName => {
                     const skillId = Object.keys(SKILLS).find(key => SKILLS[key].name === skillName);
-                    // Remove apenas se for 'Treinado' (se for Veterano/Expert, o jogador upou, então mantém)
                     if (skillId && newSkills[skillId] === 'Treinado') {
-                        delete newSkills[skillId];
+                        newSkills[skillId] = null;
                     }
                 });
             }
@@ -278,27 +277,18 @@ const CreateCharacter = () => {
     }
   };
 
-  // --- FUNÇÃO DE SALVAR BLINDADA ---
+  // --- FUNÇÃO DE SALVAR CORRIGIDA ---
   const handleSave = async () => {
     if (!character.name.trim()) {
       toast.error('Digite um nome');
       return;
     }
 
-    // Limpeza final de objetos vazios ou undefined nas perícias
-    const sanitizedSkills = {};
-    Object.keys(character.trainedSkills).forEach(key => {
-        if (character.trainedSkills[key]) {
-            sanitizedSkills[key] = character.trainedSkills[key];
-        }
-    });
-
-    const characterToSave = {
-        ...character,
-        trainedSkills: sanitizedSkills
-    };
+    // IMPORTANTE: Removemos a sanitização excessiva que impedia a deleção.
+    // Enviamos o objeto trainedSkills completo, inclusive com os 'null',
+    // para que o Firebase saiba que deve apagar esses campos.
+    const characterToSave = { ...character };
     
-    // Se estiver editando e o ID sumiu do state, tenta recuperar da URL
     if (id && id !== 'new' && !characterToSave.id) {
         characterToSave.id = id;
     }
