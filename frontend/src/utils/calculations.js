@@ -1,6 +1,7 @@
 import { CLASSES } from '../data/classes';
 import { POWERS } from '../data/powers';
-import { ITEMS } from '../data/items';
+import { CONDITIONS } from '../data/conditions';
+import { SKILLS } from '../data/skills';
 
 // Mapeamento de atributo por perícia
 export const SKILL_MAPPING = {
@@ -13,8 +14,6 @@ export const SKILL_MAPPING = {
   sobrevivencia: 'int', tatica: 'int', tecnologia: 'int', vontade: 'pre'
 };
 
-// Quanto de SANIDADE você deixa de ganhar por escolher um poder (Transcender)
-// Baseado na regra de não ganhar SAN ao upar de nível se pegar poder.
 const CLASS_SANITY_COST = { 'combatente': 3, 'especialista': 4, 'ocultista': 5 };
 
 const getPowerBonus = (powers, statName) => {
@@ -46,16 +45,15 @@ const hasCondition = (conditions, conditionId) => {
 
 export const calculateInventoryCapacity = (strength) => strength <= 0 ? 2 : strength * 5;
 
+// --- CORREÇÃO CRÍTICA AQUI ---
+// Agora calcula Espaços baseado no PESO real do item, não na Categoria.
 export const calculateInventorySpacesUsed = (inventory) => {
   if (!inventory) return 0;
   return inventory.reduce((total, item) => {
-    let slots = item.slots !== undefined ? item.slots : 1;
-    if (String(item.category) === '0') slots = 0;
-    if (item.category === 'I') slots = 1;
-    if (item.category === 'II') slots = 2;
-    if (item.category === 'III') slots = 3;
-    if (item.category === 'IV') slots = 4;
-    return total + slots;
+    // Tenta pegar 'spaces', se não tiver tenta 'slots', se não tiver assume 1
+    const spaces = item.spaces !== undefined ? parseFloat(item.spaces) : (item.slots !== undefined ? parseFloat(item.slots) : 1);
+    const quantity = parseInt(item.quantity) || 1;
+    return total + (spaces * quantity);
   }, 0);
 };
 
@@ -72,20 +70,17 @@ export const calculateDerivedStats = (character) => {
   const conditions = character.conditions || [];
   const inventory = character.inventory || [];
 
-  // 1. Atributos Finais (Base + Buffs + Poderes)
   const finalAttributes = { ...rawAttributes };
   ['agi', 'for', 'int', 'pre', 'vig'].forEach(attr => {
       finalAttributes[attr] += getBuffBonus(buffs, attr);
       finalAttributes[attr] += getPowerBonus(powers, attr); 
   });
 
-  // 2. Bônus de Poderes (ex: Sangue de Ferro)
   const pvBonusPerNex = getPowerBonus(powers, 'pv_per_nex');
   const peBonusPerNex = getPowerBonus(powers, 'pe_per_nex');
   const defensePowerBonus = getPowerBonus(powers, 'defense');
   const defenseBuffBonus = getBuffBonus(buffs, 'defense'); 
 
-  // 3. Cálculo de PV/PE/SAN Base
   let pv = 0;
   if (classData && classData.pvFormula) {
     pv = classData.pvFormula(nex, finalAttributes.vig) + (pvBonusPerNex * nex);
@@ -102,9 +97,6 @@ export const calculateDerivedStats = (character) => {
   if (classData && classData.sanFormula) {
     san = classData.sanFormula(nex);
     
-    // LÓGICA DE TRANSCENDER (Custo de Sanidade)
-    // Cada poder escolhido reduz a Sanidade Máxima (regra de não ganhar SAN no nível)
-    // Exceto origem Cultista Arrependido que começa com um poder extra sem custo.
     let powerCount = powers.length;
     if (character.originId === 'cultista') powerCount = Math.max(0, powerCount - 1);
     
@@ -114,13 +106,15 @@ export const calculateDerivedStats = (character) => {
     san += getBuffBonus(buffs, 'san_max');
   }
 
-  // 4. Defesa (Apenas itens equipados e sem stack)
   let defense = 10 + (finalAttributes.agi || 0) + defensePowerBonus + defenseBuffBonus;
   
-  if (hasCondition(conditions, 'vulneravel')) defense -= 5;
-  if (hasCondition(conditions, 'desprevenido')) defense -= 5;
-  if (hasCondition(conditions, 'indefeso')) defense -= 10; 
-  if (hasCondition(conditions, 'caido')) defense -= 5; 
+  let defPenalty = 0;
+  if (hasCondition(conditions, 'vulneravel')) defPenalty = Math.max(defPenalty, 2);
+  if (hasCondition(conditions, 'caido')) defPenalty = Math.max(defPenalty, 5);
+  if (hasCondition(conditions, 'desprevenido')) defPenalty = Math.max(defPenalty, 5);
+  if (hasCondition(conditions, 'indefeso')) defPenalty = Math.max(defPenalty, 10);
+  
+  defense -= defPenalty;
 
   if (inventory) {
     let maxArmorBonus = 0;
@@ -148,7 +142,6 @@ export const calculateDerivedStats = (character) => {
     defense += maxArmorBonus + shieldBonus + otherBonus;
   }
 
-  // 5. Carga
   const maxLoad = calculateInventoryCapacity(finalAttributes.for);
   const currentLoad = calculateInventorySpacesUsed(inventory);
   const isOverloaded = currentLoad > maxLoad;
@@ -159,13 +152,11 @@ export const calculateDerivedStats = (character) => {
 export const calculateTotalRD = (character) => {
     const rd = { 'Físico': 0, 'Balístico': 0, 'Sangue': 0, 'Morte': 0, 'Conhecimento': 0, 'Energia': 0, 'Medo': 0, 'Mental': 0 };
     const inventory = character.inventory || [];
-    const powers = character.powers || [];
     const buffs = character.buffs || [];
 
     inventory.forEach(item => {
         if (item.isEquipped) {
             if (item.type === 'armor') {
-                // Lógica simplificada para RD de armaduras pesadas/mods
                 if (item.id === 'prot_pesada' || (item.name && item.name.toLowerCase().includes('pesada'))) {
                     rd['Físico'] += 2; rd['Balístico'] += 2;
                 }
@@ -173,7 +164,6 @@ export const calculateTotalRD = (character) => {
                     rd['Físico'] += 1; rd['Balístico'] += 1;
                 }
             }
-            // Lógica para itens customizados com RD manual (se implementado no futuro)
             if (item.customRD) {
                 Object.entries(item.customRD).forEach(([k, v]) => {
                     if (rd[k] !== undefined) rd[k] += parseInt(v) || 0;
@@ -181,8 +171,6 @@ export const calculateTotalRD = (character) => {
             }
         }
     });
-
-    if (powers.includes('sangue_ferro')) { rd['Sangue'] += 2; }
 
     buffs.forEach(buff => {
         if (buff.stat.startsWith('rd_')) {
@@ -196,13 +184,57 @@ export const calculateTotalRD = (character) => {
     return rd;
 };
 
+export const getConditionDicePenalty = (attributeOrSkill, conditionList) => {
+    if (!conditionList || conditionList.length === 0) return 0;
+    
+    let attribute = attributeOrSkill;
+    if (SKILL_MAPPING[attributeOrSkill]) attribute = SKILL_MAPPING[attributeOrSkill];
+    
+    const attr = attribute ? attribute.toLowerCase() : null;
+    let maxPenalty = 0;
+
+    conditionList.forEach(condId => {
+        const conditionData = CONDITIONS.find(c => c.id === condId);
+        if (conditionData && conditionData.effects && conditionData.effects.dicePenalty) {
+            const { dicePenalty, attributes, skills } = conditionData.effects;
+            let applies = false;
+
+            if (attributes && attributes.includes('all')) applies = true;
+            else if (attr && attributes && attributes.includes(attr)) applies = true;
+            else if (skills && skills.includes(attributeOrSkill)) applies = true;
+
+            if (applies) {
+                if (dicePenalty > maxPenalty) maxPenalty = dicePenalty;
+            }
+        }
+    });
+
+    return maxPenalty;
+};
+
+export const getConditionSkillPenalty = (skillId, conditionList) => {
+    let penalty = 0;
+    if (skillId === 'percepcao') {
+        if (hasCondition(conditionList, 'cego') || hasCondition(conditionList, 'surdo')) penalty -= 5;
+    }
+    if (skillId === 'iniciativa') {
+        if (hasCondition(conditionList, 'surdo')) penalty -= 5;
+    }
+    if ((skillId === 'luta' || skillId === 'pontaria') && hasCondition(conditionList, 'agarrado')) {
+        penalty -= 2;
+    }
+    return penalty;
+};
+
 export const calculateSkillModifier = (skillId, attributes, trainedSkills, powers = [], buffs = [], conditions = []) => {
-  const skillAttr = SKILL_MAPPING[skillId] || 'int';
-  const attrValue = attributes[skillAttr] || 0; 
-  
+  const skill = SKILLS[skillId];
+  if (!skill) return { bonus: 0, dice: 0, degree: null };
+
+  const attrKey = skill.attribute;
+  let dice = attributes[attrKey] || 0;
   let bonus = 0;
   let degree = null;
-
+  
   if (Array.isArray(trainedSkills)) {
     if (trainedSkills.includes(skillId)) { bonus = 5; degree = 'Treinado'; }
   } else if (trainedSkills && typeof trainedSkills === 'object') {
@@ -212,51 +244,68 @@ export const calculateSkillModifier = (skillId, attributes, trainedSkills, power
     else if (degree === 'Expert') bonus = 15;
   }
 
-  bonus += getPowerBonus(powers, `skill_${skillId}`);
+  if (['diplomacia', 'intimidacao', 'intuicao'].includes(skillId) && powers.includes('sensitivo')) bonus += 5;
+  if (skillId === 'percepcao' && powers.includes('visao_do_oculto')) bonus += 5;
+  if (skillId === 'tecnologia' && powers.includes('hacker')) bonus += 5;
+
   bonus += getBuffBonus(buffs, `skill_${skillId}`); 
   bonus += getBuffBonus(buffs, 'all_skills'); 
-  
   bonus += getConditionSkillPenalty(skillId, conditions);
 
-  return { dice: attrValue, bonus, degree };
+  return { dice, bonus, degree };
 };
 
-// --- Funções de Condição ---
-export const getConditionDicePenalty = (attribute, conditions) => {
-    if (!attribute) return 0;
-    const attr = attribute.toLowerCase();
-    if (['for', 'agi', 'vig'].includes(attr)) {
-        if (hasCondition(conditions, 'debilitado')) return 2; 
-        if (hasCondition(conditions, 'fraco')) return 1;
-    }
-    if (['int', 'pre'].includes(attr)) {
-        if (hasCondition(conditions, 'apavorado')) return 2; 
-        if (hasCondition(conditions, 'abalado')) return 1;
-    }
-    return 0;
+// --- DADOS DAS PATENTES ---
+export const PATENTS_DATA = {
+    'Recruta': { name: 'Recruta', credit: 'Baixo', limits: { I: 2, II: 0, III: 0, IV: 0 } },
+    'Operador': { name: 'Operador', credit: 'Médio', limits: { I: 3, II: 1, III: 0, IV: 0 } },
+    'Agente Especial': { name: 'Agente Especial', credit: 'Médio', limits: { I: 3, II: 2, III: 1, IV: 0 } },
+    'Oficial de Operações': { name: 'Oficial de Operações', credit: 'Alto', limits: { I: 3, II: 3, III: 2, IV: 1 } },
+    'Agente de Elite': { name: 'Agente de Elite', credit: 'Ilimitado', limits: { I: 3, II: 3, III: 3, IV: 2 } }
 };
 
-export const getConditionSkillPenalty = (skillId, conditions) => {
-    let penalty = 0;
-    if (skillId === 'percepcao') {
-        if (hasCondition(conditions, 'cego') || hasCondition(conditions, 'surdo')) penalty -= 5;
+// --- FUNÇÃO GET PATENT DATA INTELIGENTE ---
+export const getPatentData = (arg1, arg2 = null) => {
+    let nex, manualPatent, skills;
+    
+    // Verifica se o primeiro argumento é o objeto character completo
+    if (typeof arg1 === 'object' && arg1 !== null) {
+        nex = arg1.nex || 5;
+        manualPatent = arg1.patent;
+        skills = arg1.trainedSkills || {};
+    } else {
+        // Fallback para chamadas antigas: getPatentData(nex, manualPatent)
+        nex = arg1;
+        manualPatent = arg2;
+        skills = {};
     }
-    if (skillId === 'iniciativa' && hasCondition(conditions, 'surdo')) penalty -= 5;
-    if ((skillId === 'luta' || skillId === 'pontaria') && hasCondition(conditions, 'agarrado')) {
-        penalty -= 2;
+
+    // 1. Base (Manual ou NEX)
+    let data;
+    if (manualPatent && PATENTS_DATA[manualPatent]) {
+        data = { ...PATENTS_DATA[manualPatent] };
+    } else {
+        if (nex < 20) data = { ...PATENTS_DATA['Recruta'] };
+        else if (nex < 50) data = { ...PATENTS_DATA['Operador'] };
+        else if (nex < 80) data = { ...PATENTS_DATA['Agente Especial'] };
+        else if (nex < 99) data = { ...PATENTS_DATA['Oficial de Operações'] };
+        else data = { ...PATENTS_DATA['Agente de Elite'] };
     }
-    return penalty;
+
+    // Clonar limites para não alterar a constante original
+    data.limits = { ...data.limits };
+
+    // 2. BÔNUS DE PROFISSÃO (Livro pág. 47)
+    // Treinado: +1 Cat I | Veterano: +1 Cat II | Expert: +1 Cat III
+    const profDegree = skills['profissao'];
+    if (profDegree === 'Treinado') data.limits.I = (data.limits.I || 0) + 1;
+    else if (profDegree === 'Veterano') data.limits.II = (data.limits.II || 0) + 1;
+    else if (profDegree === 'Expert') data.limits.III = (data.limits.III || 0) + 1;
+
+    return data;
 };
 
-// --- LIMITES (ATUALIZADO) ---
-export const getPatentData = (nex) => {
-    if (nex < 20) return { name: 'Recruta', credit: 'Baixo', limits: { I: 2, II: 0, III: 0, IV: 0 } };
-    if (nex < 40) return { name: 'Operador', credit: 'Médio', limits: { I: 3, II: 1, III: 0, IV: 0 } };
-    if (nex < 55) return { name: 'Agente Especial', credit: 'Alto', limits: { I: 3, II: 2, III: 1, IV: 0 } };
-    if (nex < 85) return { name: 'Oficial de Operações', credit: 'Muito Alto', limits: { I: 3, II: 3, III: 2, IV: 1 } };
-    return { name: 'Agente de Elite', credit: 'Ilimitado', limits: { I: 3, II: 3, III: 3, IV: 2 } };
-};
-export const getPatentLimits = (nex) => getPatentData(nex).limits;
+export const getPatentLimits = (arg1, arg2) => getPatentData(arg1, arg2).limits;
 
 export const countCategoryItems = (inventory) => {
     const counts = { I: 0, II: 0, III: 0, IV: 0 };
@@ -266,8 +315,9 @@ export const countCategoryItems = (inventory) => {
     });
     return counts;
 };
-export const canUseItemCategory = (nex, category) => {
-  const limits = getPatentLimits(nex);
+
+export const canUseItemCategory = (character, category) => {
+  const limits = getPatentLimits(character);
   if (category === '0') return true;
   return limits[category] > 0;
 };
@@ -275,32 +325,22 @@ export const canUseItemCategory = (nex, category) => {
 export const calculatePELimit = (nex) => (!nex || nex < 5) ? 1 : Math.max(1, Math.floor(nex / 5));
 export const calculateRitualDT = (character) => 10 + calculatePELimit(character.nex) + (character.attributes?.pre || 0);
 
-// --- LÓGICA DE LIMITE DE RITUAIS CORRIGIDA ---
 export const getRitualLimit = (character) => {
-    // Só ocultista tem limite natural. Outros é 0 (só aprendem via poder)
     let limit = 0;
     if (character.classId === 'ocultista') {
-        // Fórmula Correta: 3 iniciais + 1 a cada 5% de NEX (começando do 10%)
-        // NEX 5 = 3
-        // NEX 35 = 3 + 6 = 9 rituais
         limit = Math.floor((character.nex || 5) / 5) + 2;
-        
         if (character.trail === 'graduado') limit += (character.attributes?.int || 0);
     }
-
-    // Se tiver o poder "Aprender Ritual", ganha +1 por vez que pegou
-    // Verificamos se 'conhecimento_aprender_ritual' está na lista de poderes
     if (character.powers) {
-        const extraRituals = character.powers.filter(id => id === 'conhecimento_aprender_ritual').length;
+        const extraRituals = character.powers.filter(id => id === 'aprender_ritual' || id === 'conhecimento_aprender_ritual').length;
         limit += extraRituals;
     }
-
     return limit;
 };
 
 export const getPowerLimit = (nex) => {
     let count = 0;
-    if (nex >= 15) count++; if (nex >= 30) count++; if (nex >= 45) count++; if (nex >= 50) count++;
+    if (nex >= 15) count++; if (nex >= 30) count++; if (nex >= 45) count++; if (nex >= 50) count++; 
     if (nex >= 60) count++; if (nex >= 75) count++; if (nex >= 90) count++; if (nex >= 99) count++;
     return count;
 };

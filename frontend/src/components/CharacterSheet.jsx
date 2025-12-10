@@ -5,7 +5,7 @@ import { Card } from './ui/card';
 import { StatControl } from './StatControl'; 
 import { 
   Heart, Zap, Brain, Shield, Sword, Book, Backpack, Flame, Lock, Syringe, 
-  Crosshair, Star, PlusCircle, Camera, MoveVertical, MoveHorizontal, ZoomIn 
+  Crosshair, Star, PlusCircle, Camera, MoveVertical, MoveHorizontal, ZoomIn, BadgeCheck // Adicionado BadgeCheck
 } from 'lucide-react';
 import { 
   calculateDerivedStats, 
@@ -14,12 +14,14 @@ import {
   getRitualLimit, 
   getPowerLimit, 
   getConditionDicePenalty,
-  calculateTotalRD
+  calculateTotalRD,
+  getPatentData, // Importando a função atualizada
+  PATENTS_DATA   // Importando a constante de patentes
 } from '../utils/calculations';
 import { SKILLS } from '../data/skills'; 
 import { POWER_SOUNDS } from '../data/powerSounds';
 import { CLASSES } from '../data/classes';
-import { ASSETS } from '../utils/assets'; // Importando Assets para os ícones de afinidade
+import { ASSETS } from '../utils/assets'; 
 import ConditionBadges from './ConditionBadges';
 import { useGame } from '../contexts/GameContext';
 import { toast } from 'sonner';
@@ -56,7 +58,7 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
   const [showImageAdjust, setShowImageAdjust] = useState(false);
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [prevNex, setPrevNex] = useState(null);
-  const [showAffinityModal, setShowAffinityModal] = useState(false); // Novo Modal de Afinidade
+  const [showAffinityModal, setShowAffinityModal] = useState(false); 
   
   const powerAudioRef = useRef(null);
   const wasPowerActiveRef = useRef(false);
@@ -87,7 +89,8 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
             avatarPositionY: rawData.avatarPositionY || 20,
             avatarScale: rawData.avatarScale || 1,
             profilePictureTransform: rawData.profilePictureTransform || '',
-            affinity: rawData.affinity || null // Novo Campo
+            affinity: rawData.affinity || null,
+            patent: rawData.patent || null // Novo campo para Patente Manual
         };
         
         // Detecta Level Up
@@ -142,6 +145,17 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
           await updateDoc(doc(db, 'characters', characterId), { [`current${stat.toUpperCase()}`]: increment(amount) });
           toast.success(`Boost aplicado!`);
       } catch (e) { toast.error("Erro"); }
+  };
+
+  // --- NOVA FUNÇÃO PARA ALTERAR PATENTE ---
+  const handleUpdatePatent = async (newPatent) => {
+      if (!characterId) return;
+      // Se valor for vazio, salva null (volta pro automático)
+      const val = newPatent === "" ? null : newPatent;
+      try {
+          await updateDoc(doc(db, 'characters', characterId), { patent: val });
+          toast.success(val ? `Promovido para ${val}!` : 'Patente redefinida para Automática (NEX).');
+      } catch (e) { toast.error("Erro ao mudar patente"); }
   };
 
   const saveImageAdjust = async () => {
@@ -301,7 +315,8 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
   
   const currentRD = calculateTotalRD ? calculateTotalRD(character) : {};
 
-  const rollDice = (label, attributeValue, bonus = 0, attributeName = null) => {
+  // AGORA USA A PATENTE MANUAL SE EXISTIR
+const patentData = getPatentData ? getPatentData(character) : { name: 'Recruta', credit: 'Baixo', limits: {} };  const rollDice = (label, attributeValue, bonus = 0, attributeName = null) => {
     const attr = attributeName || label.toLowerCase();
     let penalty = getConditionDicePenalty ? getConditionDicePenalty(attr, character.conditions) : 0;
     if (derivedStats.isOverloaded && ['for', 'agi', 'vig'].includes(attr)) penalty += 2;
@@ -359,6 +374,25 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
               <div className="flex items-center gap-2 text-red-200 text-xs font-bold uppercase tracking-wider border-b border-red-900/30 pb-1">
                   <Syringe size={14} /> Painel do Mestre (Buff/Nerf)
               </div>
+              
+              {/* --- NOVO CONTROLE DE PATENTE --- */}
+              <div className="flex items-center justify-between bg-red-900/20 p-2 rounded border border-red-900/30 mb-2">
+                  <div className="flex items-center gap-2 text-red-200">
+                      <BadgeCheck size={16} />
+                      <span className="text-xs font-bold">Patente:</span>
+                  </div>
+                  <select 
+                      value={character.patent || ""} 
+                      onChange={(e) => handleUpdatePatent(e.target.value)}
+                      className="bg-[#0f0f0f] text-white text-xs border border-red-900/50 rounded px-2 py-1 outline-none focus:border-red-500"
+                  >
+                      <option value="">Automático (NEX)</option>
+                      {PATENTS_DATA && Object.keys(PATENTS_DATA).map(pat => (
+                          <option key={pat} value={pat}>{pat}</option>
+                      ))}
+                  </select>
+              </div>
+
               <div className="grid grid-cols-3 gap-4">
                   <div className="flex gap-1 items-center"><span className="text-xs text-red-400 font-mono w-6">PV</span><button onClick={() => handleGMBoost('pv', 5)} className="bg-red-900/50 hover:bg-red-800 px-2 rounded text-xs text-white">+5</button><button onClick={() => handleGMBoost('pv', 10)} className="bg-red-900/50 hover:bg-red-800 px-2 rounded text-xs text-white">+10</button></div>
                   <div className="flex gap-1 items-center"><span className="text-xs text-yellow-400 font-mono w-6">PE</span><button onClick={() => handleGMBoost('pe', 2)} className="bg-yellow-900/50 hover:bg-yellow-800 px-2 rounded text-xs text-white">+2</button><button onClick={() => handleGMBoost('pe', 5)} className="bg-yellow-900/50 hover:bg-yellow-800 px-2 rounded text-xs text-white">+5</button></div>
@@ -396,11 +430,16 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
             <h2 className="text-3xl md:text-4xl font-bold text-white" style={{ fontFamily: 'EB Garamond, serif', textShadow: '0 2px 10px black' }}>{character.name}</h2>
             {isPowerActive && <p className={`text-sm font-bold uppercase tracking-widest mt-1 drop-shadow-md ${textVfxClass}`}>⚡ {character.specialPower.name} ⚡</p>}
             
-            <div className="flex gap-2 text-xs uppercase tracking-wider text-gray-400 justify-center mt-2 items-center">
+            <div className="flex gap-2 text-xs uppercase tracking-wider text-gray-400 justify-center mt-2 items-center flex-wrap">
                 {isMonster ? <span className="px-2 py-1 bg-red-900/50 text-red-200 rounded border border-red-900">AMEAÇA VD {character.nex}</span> : 
                 <>
                     <span className="px-2 py-1 bg-[#0a0a0a]/80 rounded border border-[#333]">{character.classId}</span>
                     <span className="px-2 py-1 bg-[#0a0a0a]/80 rounded border border-[#333] text-[#b91c1c] font-bold">NEX {character.nex}%</span>
+                    
+                    {/* EXIBE PATENTE (Automática ou Manual) */}
+                    <span className="px-2 py-1 bg-[#0a0a0a]/80 rounded border border-[#333] text-[#facc15] font-bold flex items-center gap-1" title="Patente Atual">
+                        <BadgeCheck size={12} /> {patentData.name}
+                    </span>
                     
                     {/* BOTÃO DE AFINIDADE (NEX 50%) */}
                     {character.nex >= 50 && !character.affinity && !readOnly && (
@@ -500,10 +539,7 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
           )}
 
           {activeTab === 'poderes' && !isMonster && (
-            <>
-               {/* LINHA DUPLICADA REMOVIDA AQUI */}
-               <PowersTab character={character} onUpdate={handleFullUpdate} readOnly={readOnly && !isGM} />
-            </>
+            <PowersTab character={character} onUpdate={handleFullUpdate} readOnly={readOnly && !isGM} />
           )}
 
           {activeTab === 'protecao' && (
@@ -557,10 +593,8 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
 
       <BuffManager isOpen={showBuffManager} onClose={() => setShowBuffManager(false)} buffs={character.buffs || []} onUpdate={handleUpdateBuffs} />
       
-      {/* MODAL DE LEVEL UP (ATUALIZADO) */}
       <LevelUpModal isOpen={showLevelUp} onClose={() => setShowLevelUp(false)} character={character} onUpdate={handleFullUpdate} />
 
-      {/* MODAL DE AJUSTE DE FOTO */}
       <Dialog open={showImageAdjust} onOpenChange={setShowImageAdjust}>
         <DialogContent className="bg-[#1a1a1a] border-[#2a2a2a] max-w-sm">
             <DialogHeader><DialogTitle className="text-white">Ajustar Enquadramento</DialogTitle></DialogHeader>
@@ -576,7 +610,6 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
         </DialogContent>
       </Dialog>
 
-      {/* MODAL DE AFINIDADE */}
       <Dialog open={showAffinityModal} onOpenChange={setShowAffinityModal}>
           <DialogContent className="bg-[#1a1a1a] border-[#2a2a2a] max-w-sm">
               <DialogHeader><DialogTitle className="text-white text-center">Despertar Afinidade</DialogTitle></DialogHeader>
