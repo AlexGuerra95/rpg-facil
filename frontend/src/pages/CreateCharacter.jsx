@@ -78,6 +78,68 @@ const CreateCharacter = () => {
   const [availablePoints, setAvailablePoints] = useState(4); 
   const [showLevelUp, setShowLevelUp] = useState(false);
 
+  // --- CÁLCULOS PRÉVIOS (Para as travas funcionarem) ---
+  const derivedStats = calculateDerivedStats(character);
+  const currentClass = CLASSES[character.classId];
+  const currentOrigin = ORIGINS[character.originId];
+  const patentData = getPatentData ? getPatentData(character.nex || 5) : { name: 'Recruta', credit: 'Baixo', limits: {} };
+
+  // Cálculo do Limite de Perícias (TRAVA)
+  const getSkillLimitCalc = () => {
+      const int = character.attributes.int;
+      if (character.classId === 'combatente') return 5 + int;
+      if (character.classId === 'especialista') return 9 + int;
+      if (character.classId === 'ocultista') return 7 + int;
+      return 2; 
+  };
+  const skillLimit = getSkillLimitCalc();
+  const currentSkillsCount = Object.values(character.trainedSkills).filter(val => val).length;
+  
+  const ritualLimit = getRitualLimit ? getRitualLimit(character) : 0;
+  const powerLimit = getPowerLimit ? getPowerLimit(character.nex) : 0;
+
+  // --- LÓGICA DE CLIQUE NA PERÍCIA (OTIMIZADA E COM TRAVA) ---
+  const handleSkillToggle = (skillId) => {
+    const currentDegree = character.trainedSkills[skillId];
+    const nex = character.nex;
+
+    // 1. SE FOR ADICIONAR NOVA (Não tem grau): Verifica Limite Numérico
+    if (!currentDegree) {
+        if (currentSkillsCount >= skillLimit) {
+            toast.error(`Limite de perícias atingido! (${skillLimit})`, { duration: 2000 });
+            return; // TRAVA AQUI: Não deixa adicionar
+        }
+    }
+
+    // 2. SE FOR UPAR GRAU: Verifica NEX
+    if (currentDegree === 'Treinado' && nex < 35) {
+        toast.info("Precisa de NEX 35% para Veterano", { duration: 2000 });
+        return; // TRAVA AQUI
+    }
+    if (currentDegree === 'Veterano' && nex < 70) {
+        toast.info("Precisa de NEX 70% para Expert", { duration: 2000 });
+        return; // TRAVA AQUI
+    }
+
+    // 3. SE PASSOU NAS TRAVAS, ATUALIZA O ESTADO
+    setCharacter(prev => {
+      let nextDegree = null;
+      if (!currentDegree) nextDegree = 'Treinado';
+      else if (currentDegree === 'Treinado') nextDegree = 'Veterano';
+      else if (currentDegree === 'Veterano') nextDegree = 'Expert';
+      else nextDegree = null; // Remove se clicar no Expert
+
+      const newSkills = { ...prev.trainedSkills };
+      if (nextDegree) {
+          newSkills[skillId] = nextDegree;
+      } else {
+          delete newSkills[skillId];
+      }
+
+      return { ...prev, trainedSkills: newSkills };
+    });
+  };
+
   useEffect(() => {
     if (id && id !== 'new') {
       loadCharacter(id).then((data) => {
@@ -153,43 +215,6 @@ const CreateCharacter = () => {
       setCharacter({ ...character, nex: newNex });
   };
 
-  const handleSkillToggle = (skillId) => {
-    setCharacter(prev => {
-      const currentDegree = prev.trainedSkills[skillId];
-      const nex = prev.nex;
-      let nextDegree = null;
-
-      if (!currentDegree) {
-          nextDegree = 'Treinado';
-      } else if (currentDegree === 'Treinado') {
-          if (nex >= 35) {
-              nextDegree = 'Veterano';
-          } else {
-              nextDegree = null; 
-              toast.info("Precisa de NEX 35% para Veterano");
-          }
-      } else if (currentDegree === 'Veterano') {
-          if (nex >= 70) {
-              nextDegree = 'Expert';
-          } else {
-              nextDegree = null; 
-              toast.info("Precisa de NEX 70% para Expert");
-          }
-      } else {
-          nextDegree = null; 
-      }
-
-      const newSkills = { ...prev.trainedSkills };
-      if (nextDegree) {
-          newSkills[skillId] = nextDegree;
-      } else {
-          delete newSkills[skillId];
-      }
-
-      return { ...prev, trainedSkills: newSkills };
-    });
-  };
-
   // --- NOVA FUNÇÃO DE PROCESSAMENTO DE IMAGEM ---
   const processImage = (file) => {
     return new Promise((resolve, reject) => {
@@ -251,24 +276,6 @@ const CreateCharacter = () => {
     }
   };
 
-  const derivedStats = calculateDerivedStats(character);
-  const currentClass = CLASSES[character.classId];
-  const currentOrigin = ORIGINS[character.originId];
-  const patentData = getPatentData ? getPatentData(character.nex || 5) : { name: 'Recruta', credit: 'Baixo', limits: {} };
-
-  const getSkillLimitCalc = () => {
-      const int = character.attributes.int;
-      if (character.classId === 'combatente') return 5 + int;
-      if (character.classId === 'especialista') return 9 + int;
-      if (character.classId === 'ocultista') return 7 + int;
-      return 2; 
-  };
-  
-  const skillLimit = getSkillLimitCalc();
-  const currentSkillsCount = Object.values(character.trainedSkills).filter(val => val).length;
-  const ritualLimit = getRitualLimit ? getRitualLimit(character) : 0;
-  const powerLimit = getPowerLimit ? getPowerLimit(character.nex) : 0;
-
   const getSkillColor = (degree) => {
       if (degree === 'Expert') return 'border-red-600 bg-red-900/20';
       if (degree === 'Veterano') return 'border-orange-500 bg-orange-900/20';
@@ -292,7 +299,7 @@ const CreateCharacter = () => {
           <CardContent>
             <Tabs defaultValue="basic" className="w-full">
               
-              {/* --- LISTA DE ABAS CORRIGIDA PARA MOBILE --- */}
+              {/* --- LISTA DE ABAS --- */}
               <TabsList className="flex w-full overflow-x-auto bg-[#0f0f0f] p-2 border-b border-[#2a2a2a] scrollbar-hide gap-2 justify-start">
                 <TabsTrigger value="basic" className="shrink-0 flex items-center gap-2 data-[state=active]:bg-[#b91c1c] data-[state=active]:text-white text-gray-400 px-4 py-2 rounded-md transition-colors group">
                     <User size={18} /> <span className="hidden md:inline group-data-[state=active]:inline text-xs md:text-sm font-bold">Básico</span>
@@ -497,7 +504,11 @@ const CreateCharacter = () => {
                     const degree = character.trainedSkills[skill.id]; 
                     const result = calculateSkillModifier(skill.id, character.attributes, character.trainedSkills);
                     return (
-                      <Card key={skill.id} className={`cursor-pointer transition-all border ${getSkillColor(degree)}`} onClick={() => handleSkillToggle(skill.id)}>
+                      <Card 
+                          key={skill.id} 
+                          className={`cursor-pointer transition-all border touch-manipulation ${getSkillColor(degree)}`} 
+                          onClick={() => handleSkillToggle(skill.id)}
+                      >
                         <CardContent className="p-4 flex flex-col gap-2">
                           <div className="flex justify-between items-center">
                             <div>
@@ -549,7 +560,7 @@ const CreateCharacter = () => {
         isOpen={showLevelUp} 
         onClose={() => setShowLevelUp(false)} 
         character={character}
-        onUpdate={(updatedChar) => setCharacter(updatedChar)} // <--- AQUI ESTAVA O ERRO!
+        onUpdate={(updatedChar) => setCharacter(updatedChar)}
       />
     </div>
   );
