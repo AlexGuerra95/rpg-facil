@@ -58,6 +58,7 @@ const CreateCharacter = () => {
   const { saveCharacter, loadCharacter } = useGame();
 
   const [character, setCharacter] = useState({
+    id: null, // Garantindo que o ID exista no estado inicial
     name: '',
     classId: 'combatente',
     trail: '', 
@@ -78,13 +79,13 @@ const CreateCharacter = () => {
   const [availablePoints, setAvailablePoints] = useState(4); 
   const [showLevelUp, setShowLevelUp] = useState(false);
 
-  // --- CÁLCULOS PRÉVIOS (Para as travas funcionarem) ---
+  // --- CÁLCULOS PRÉVIOS ---
   const derivedStats = calculateDerivedStats(character);
   const currentClass = CLASSES[character.classId];
   const currentOrigin = ORIGINS[character.originId];
   const patentData = getPatentData ? getPatentData(character.nex || 5) : { name: 'Recruta', credit: 'Baixo', limits: {} };
 
-  // Cálculo do Limite de Perícias (TRAVA)
+  // Cálculo do Limite de Perícias
   const getSkillLimitCalc = () => {
       const int = character.attributes.int;
       if (character.classId === 'combatente') return 5 + int;
@@ -98,44 +99,48 @@ const CreateCharacter = () => {
   const ritualLimit = getRitualLimit ? getRitualLimit(character) : 0;
   const powerLimit = getPowerLimit ? getPowerLimit(character.nex) : 0;
 
-  // --- LÓGICA DE CLIQUE NA PERÍCIA (OTIMIZADA E COM TRAVA) ---
+  // --- LÓGICA DE CLIQUE NA PERÍCIA (CORRIGIDA E SEGURA) ---
   const handleSkillToggle = (skillId) => {
     const currentDegree = character.trainedSkills[skillId];
     const nex = character.nex;
 
-    // 1. SE FOR ADICIONAR NOVA (Não tem grau): Verifica Limite Numérico
+    // 1. ADICIONAR (Verifica Limite)
     if (!currentDegree) {
         if (currentSkillsCount >= skillLimit) {
             toast.error(`Limite de perícias atingido! (${skillLimit})`, { duration: 2000 });
-            return; // TRAVA AQUI: Não deixa adicionar
+            return;
         }
     }
 
-    // 2. SE FOR UPAR GRAU: Verifica NEX
-    if (currentDegree === 'Treinado' && nex < 35) {
-        toast.info("Precisa de NEX 35% para Veterano", { duration: 2000 });
-        return; // TRAVA AQUI
-    }
-    if (currentDegree === 'Veterano' && nex < 70) {
-        toast.info("Precisa de NEX 70% para Expert", { duration: 2000 });
-        return; // TRAVA AQUI
+    // 2. CICLO INTELIGENTE
+    let nextDegree = null;
+    if (!currentDegree) {
+        nextDegree = 'Treinado';
+    } else if (currentDegree === 'Treinado') {
+        // Se tentar virar Veterano sem NEX, remove a perícia
+        if (nex >= 35) nextDegree = 'Veterano';
+        else nextDegree = null; // Remove
+    } else if (currentDegree === 'Veterano') {
+        // Se tentar virar Expert sem NEX, remove a perícia
+        if (nex >= 70) nextDegree = 'Expert';
+        else nextDegree = null; // Remove
+    } else {
+        // Se é Expert, remove
+        nextDegree = null;
     }
 
-    // 3. SE PASSOU NAS TRAVAS, ATUALIZA O ESTADO
+    // 3. ATUALIZA O ESTADO (MÉTODO SEGURO DE REMOÇÃO)
     setCharacter(prev => {
-      let nextDegree = null;
-      if (!currentDegree) nextDegree = 'Treinado';
-      else if (currentDegree === 'Treinado') nextDegree = 'Veterano';
-      else if (currentDegree === 'Veterano') nextDegree = 'Expert';
-      else nextDegree = null; // Remove se clicar no Expert
-
       const newSkills = { ...prev.trainedSkills };
+      
       if (nextDegree) {
+          // Adiciona ou Atualiza
           newSkills[skillId] = nextDegree;
       } else {
+          // Remove (Deleta a chave completamente)
           delete newSkills[skillId];
       }
-
+      
       return { ...prev, trainedSkills: newSkills };
     });
   };
@@ -145,12 +150,14 @@ const CreateCharacter = () => {
       loadCharacter(id).then((data) => {
         if (data) {
             let formattedSkills = data.trainedSkills;
+            // Correção para formatos antigos
             if (Array.isArray(data.trainedSkills)) {
                 formattedSkills = {};
                 data.trainedSkills.forEach(s => formattedSkills[s] = 'Treinado');
             }
             setCharacter({ 
-                ...data, 
+                ...data,
+                id: id, // Garante que o ID do parâmetro seja usado
                 trainedSkills: formattedSkills || {}, 
                 powers: data.powers || [],
                 avatarScale: data.avatarScale || 1,
@@ -167,21 +174,31 @@ const CreateCharacter = () => {
   const applyOriginBonuses = (newOriginId, oldOriginId) => {
     setCharacter(prev => {
         let newSkills = { ...prev.trainedSkills };
+        
+        // Remove bônus da origem antiga
         if (oldOriginId && ORIGINS[oldOriginId]) {
             const oldOrigin = ORIGINS[oldOriginId];
             if (oldOrigin.bonusSkills) {
                 oldOrigin.bonusSkills.forEach(skillName => {
                     const skillId = Object.keys(SKILLS).find(key => SKILLS[key].name === skillName);
-                    if (skillId && newSkills[skillId] === 'Treinado') delete newSkills[skillId];
+                    // Remove apenas se for 'Treinado' (se for Veterano/Expert, o jogador upou, então mantém)
+                    if (skillId && newSkills[skillId] === 'Treinado') {
+                        delete newSkills[skillId];
+                    }
                 });
             }
         }
+        
+        // Adiciona bônus da nova origem
         if (newOriginId && ORIGINS[newOriginId]) {
             const newOrigin = ORIGINS[newOriginId];
             if (newOrigin.bonusSkills) {
                 newOrigin.bonusSkills.forEach(skillName => {
                     const skillId = Object.keys(SKILLS).find(key => SKILLS[key].name === skillName);
-                    if (skillId && !newSkills[skillId]) newSkills[skillId] = 'Treinado';
+                    // Só adiciona se não tiver (evita sobrescrever Veterano/Expert)
+                    if (skillId && !newSkills[skillId]) {
+                        newSkills[skillId] = 'Treinado';
+                    }
                 });
             }
         }
@@ -215,7 +232,6 @@ const CreateCharacter = () => {
       setCharacter({ ...character, nex: newNex });
   };
 
-  // --- NOVA FUNÇÃO DE PROCESSAMENTO DE IMAGEM ---
   const processImage = (file) => {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -262,17 +278,38 @@ const CreateCharacter = () => {
     }
   };
 
+  // --- FUNÇÃO DE SALVAR BLINDADA ---
   const handleSave = async () => {
     if (!character.name.trim()) {
       toast.error('Digite um nome');
       return;
     }
+
+    // Limpeza final de objetos vazios ou undefined nas perícias
+    const sanitizedSkills = {};
+    Object.keys(character.trainedSkills).forEach(key => {
+        if (character.trainedSkills[key]) {
+            sanitizedSkills[key] = character.trainedSkills[key];
+        }
+    });
+
+    const characterToSave = {
+        ...character,
+        trainedSkills: sanitizedSkills
+    };
+    
+    // Se estiver editando e o ID sumiu do state, tenta recuperar da URL
+    if (id && id !== 'new' && !characterToSave.id) {
+        characterToSave.id = id;
+    }
+
     try {
-      await saveCharacter(character);
-      toast.success('Ficha salva!');
+      await saveCharacter(characterToSave);
+      toast.success('Ficha salva com sucesso!');
       navigate('/');
     } catch (error) {
-      toast.error('Erro ao salvar');
+      console.error(error);
+      toast.error('Erro ao salvar ficha.');
     }
   };
 
