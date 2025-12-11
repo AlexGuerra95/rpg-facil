@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useGame } from '../contexts/GameContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Button } from '../components/ui/button';
@@ -7,7 +7,10 @@ import { Card, CardContent } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
-import { LogOut, Users, MessageSquare, Image as ImageIcon, Search, Skull, Zap, HelpCircle, Dices, Map as MapIcon, Eye, EyeOff, Lock, Unlock, Copy, Check, Shield } from 'lucide-react'; 
+import { 
+  LogOut, Users, MessageSquare, Image as ImageIcon, Search, Skull, Zap, HelpCircle, 
+  Dices, Map as MapIcon, Eye, EyeOff, Lock, Unlock, Copy, Check, Shield 
+} from 'lucide-react'; 
 import { toast } from 'sonner';
 import { doc, updateDoc, arrayUnion, onSnapshot } from 'firebase/firestore';
 import { db } from '../services/firebase';
@@ -123,7 +126,7 @@ const HandoutSender = ({ roomId, players }) => {
       await updateDoc(doc(db, 'rooms', roomId), {
         activeHandout: { 
             url, 
-            title: title || 'Imagem',
+            title: title || 'Imagem', 
             targets: selectedTargets.length > 0 ? selectedTargets : null 
         },
         handoutTimestamp: Date.now()
@@ -226,9 +229,11 @@ const GameRoom = () => {
   const [showPowerModal, setShowPowerModal] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false); 
   const [showDiceRoller, setShowDiceRoller] = useState(false); 
-  const [showMapController, setShowMapController] = useState(false);
-  const [clues, setClues] = useState([]);
   
+  // RESTAURADO: Botão do Mapa como Modal
+  const [showMapController, setShowMapController] = useState(false);
+
+  const [clues, setClues] = useState([]);
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [prevNex, setPrevNex] = useState(0);
   const [charClassId, setCharClassId] = useState('combatente'); 
@@ -236,24 +241,17 @@ const GameRoom = () => {
   const myPlayer = roomPlayers.find(p => p.uid === user?.uid);
   const myCharacterId = myPlayer?.characterId;
 
-  // --- PROTEÇÃO ANTI-LIMBO (NOVO) ---
   useEffect(() => {
-    // Se não tiver ID da sala (carregando ou erro), não faz nada ainda
     if (!currentRoom?.id) return;
-
-    // Monitora o documento da sala em tempo real
     const unsub = onSnapshot(doc(db, 'rooms', currentRoom.id), (docSnap) => {
-        // Se o documento NÃO existe mais (Mestre deletou/fechou), sai da sala
         if (!docSnap.exists()) {
             toast.warning("A sessão foi encerrada pelo Mestre.");
-            navigate('/'); // Redireciona para o Lobby
+            navigate('/');
         }
     });
-
     return () => unsub();
   }, [currentRoom?.id, navigate]);
 
-  // Previne sair sem querer
   useEffect(() => {
     const onBackButtonEvent = (e) => {
         e.preventDefault();
@@ -273,7 +271,6 @@ const GameRoom = () => {
     };
   }, []);
 
-  // Monitora Level Up e Pistas
   useEffect(() => {
     if (isHost) { setClues([]); return; }
     if (myCharacterId) {
@@ -303,7 +300,7 @@ const GameRoom = () => {
           nickname: creature.name, 
           isHost: false, 
           isMonster: true, 
-          tokenSize: 1, // Padrão tamanho normal
+          tokenSize: 1,
           avatar: imageUrl || `/elementos/${creature.element}.png`, 
           conditions: [], 
           name: creature.name, 
@@ -320,7 +317,6 @@ const GameRoom = () => {
     } catch (error) { toast.error("Erro ao invocar"); }
   };
 
-  // Se não houver sala (está carregando ou já foi redirecionado), mostra loading simples
   if (!currentRoom) return <div className="h-screen w-full bg-black flex items-center justify-center text-white">Carregando Realidade...</div>;
 
   return (
@@ -360,10 +356,11 @@ const GameRoom = () => {
         <div className="flex flex-wrap gap-2 justify-center xl:justify-end w-full xl:w-auto">
           {isHost && <HandoutSender roomId={currentRoom.id} players={roomPlayers} />}
           
+          {/* BOTÃO DO MAPA TÁTICO RESTAURADO */}
           {isHost && (
-             <Button variant="outline" size="sm" onClick={() => setShowMapController(true)} className="bg-black text-white border-white/30 hover:bg-white/10 hover:border-white">
-                 <MapIcon className="w-4 h-4 mr-2" /> Mapa Tático
-             </Button>
+            <Button variant="outline" size="sm" onClick={() => setShowMapController(true)} className="bg-black text-white border-white/30 hover:bg-white/10 hover:border-white">
+                <MapIcon className="w-4 h-4 mr-2" /> Mapa Tático
+            </Button>
           )}
 
           {isHost && (
@@ -395,7 +392,7 @@ const GameRoom = () => {
         </div>
       </div>
 
-      {/* GRID PRINCIPAL */}
+      {/* GRID PRINCIPAL (Layout Restaurado) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 space-y-4">
           <TableView players={roomPlayers} mapSettings={currentRoom.mapSettings} />
@@ -447,24 +444,25 @@ const GameRoom = () => {
       <DiceRollerModal isOpen={showDiceRoller} onClose={() => setShowDiceRoller(false)} />
       <LevelUpModal isOpen={showLevelUp} onClose={() => setShowLevelUp(false)} nex={prevNex} classId={charClassId} />
       
+      {/* MAPA TÁTICO RESTAURADO COMO MODAL */}
       {isHost && (
           <MapController isOpen={showMapController} onClose={() => setShowMapController(false)} roomId={currentRoom.id} currentMap={currentRoom.mapSettings} />
       )}
 
       {isHost && selectedSheetData && (
-         <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 animate-in fade-in duration-200">
-           <div className="bg-[#0a0a0a] w-full max-w-4xl h-[90vh] overflow-y-auto rounded-lg border border-white/30 relative flex flex-col shadow-2xl">
-             <div className="flex justify-between items-center p-4 border-b border-white/10 bg-black sticky top-0 z-10">
-               <h3 className="text-white font-bold flex items-center gap-2">
-                   Visualizando: <span className="text-white/70">{selectedSheetData.nickname || selectedSheetData.name}</span>
-               </h3>
-               <Button variant="ghost" onClick={() => setSelectedSheetData(null)} className="text-white hover:text-red-500"><LogOut className="w-5 h-5 rotate-180" /></Button>
-             </div>
-             <div className="p-4">
-               <CharacterSheet characterId={selectedSheetData.id} initialData={selectedSheetData.id ? null : selectedSheetData} readOnly={false} isGM={true} />
-             </div>
-           </div>
-         </div>
+          <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 animate-in fade-in duration-200">
+            <div className="bg-[#0a0a0a] w-full max-w-4xl h-[90vh] overflow-y-auto rounded-lg border border-white/30 relative flex flex-col shadow-2xl">
+              <div className="flex justify-between items-center p-4 border-b border-white/10 bg-black sticky top-0 z-10">
+                <h3 className="text-white font-bold flex items-center gap-2">
+                    Visualizando: <span className="text-white/70">{selectedSheetData.nickname || selectedSheetData.name}</span>
+                </h3>
+                <Button variant="ghost" onClick={() => setSelectedSheetData(null)} className="text-white hover:text-red-500"><LogOut className="w-5 h-5 rotate-180" /></Button>
+              </div>
+              <div className="p-4">
+                <CharacterSheet characterId={selectedSheetData.id} initialData={selectedSheetData.id ? null : selectedSheetData} readOnly={false} isGM={true} />
+              </div>
+            </div>
+          </div>
       )}
       
       <AudioController roomId={currentRoom.id} isHost={isHost} />

@@ -16,10 +16,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { CLASSES } from '../data/classes';
 import { ORIGINS } from '../data/origins';
 import { SKILLS } from '../data/skills';
-import { calculateDerivedStats, calculateSkillModifier, getRitualLimit, getPowerLimit, getPatentData } from '../utils/calculations';
 import { 
-  ArrowLeft, Image as ImageIcon, Upload, MoveVertical, MoveHorizontal, ZoomIn, Info,
-  User, Activity, Brain, Zap, Backpack, Book, Star, BadgeCheck, CreditCard, Flame, Repeat
+  calculateDerivedStats, 
+  calculateSkillModifier, 
+  getRitualLimit, 
+  getPowerLimit, 
+  getPatentData, 
+  PATENTS_DATA 
+} from '../utils/calculations';
+import { 
+  ArrowLeft, Image as ImageIcon, Upload, MoveVertical, MoveHorizontal, ZoomIn, 
+  User, Activity, Brain, Zap, Backpack, Book, Star, BadgeCheck, CreditCard
 } from 'lucide-react';
 import { toast } from 'sonner';
 import InventoryTab from '../components/InventoryTab';
@@ -73,7 +80,8 @@ const CreateCharacter = () => {
     profilePicture: '',
     avatarPositionY: 20,
     avatarPositionX: 50,
-    avatarScale: 1 
+    avatarScale: 1,
+    patent: null 
   });
 
   const [availablePoints, setAvailablePoints] = useState(4); 
@@ -83,7 +91,9 @@ const CreateCharacter = () => {
   const derivedStats = calculateDerivedStats(character);
   const currentClass = CLASSES[character.classId];
   const currentOrigin = ORIGINS[character.originId];
-  const patentData = getPatentData ? getPatentData(character.nex || 5) : { name: 'Recruta', credit: 'Baixo', limits: {} };
+  
+  // Agora usamos a função inteligente que considera a Perícia Profissão no cálculo
+  const patentData = getPatentData ? getPatentData(character) : { name: 'Recruta', credit: 'Baixo', limits: {} };
 
   // Cálculo do Limite de Perícias (TRAVA)
   const getSkillLimitCalc = () => {
@@ -94,11 +104,10 @@ const CreateCharacter = () => {
       return 2; 
   };
   const skillLimit = getSkillLimitCalc();
-  const currentSkillsCount = Object.values(character.trainedSkills).filter(val => val).length;
+  const currentSkillsCount = Object.values(character.trainedSkills || {}).filter(val => val).length;
   
   const ritualLimit = getRitualLimit ? getRitualLimit(character) : 0;
-  const powerLimit = getPowerLimit ? getPowerLimit(character.nex) : 0;
-
+  
   // --- LÓGICA DE CLIQUE NA PERÍCIA (CORRIGIDA PARA FORÇAR ATUALIZAÇÃO) ---
   const handleSkillToggle = (skillId) => {
     const currentDegree = character.trainedSkills[skillId];
@@ -231,6 +240,7 @@ const CreateCharacter = () => {
       setCharacter({ ...character, nex: newNex });
   };
 
+  // --- CORREÇÃO AQUI: PROCESSANDO COMO PNG ---
   const processImage = (file) => {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -249,8 +259,12 @@ const CreateCharacter = () => {
                 canvas.height = height;
 
                 const ctx = canvas.getContext('2d');
+                // Limpa o canvas para garantir transparência
+                ctx.clearRect(0, 0, width, height);
                 ctx.drawImage(img, 0, 0, width, height);
-                resolve(canvas.toDataURL('image/webp', 0.8));
+                
+                // MUDANÇA: 'image/png' mantém o fundo transparente!
+                resolve(canvas.toDataURL('image/png'));
             };
             img.onerror = (err) => reject(err);
         };
@@ -284,9 +298,6 @@ const CreateCharacter = () => {
       return;
     }
 
-    // IMPORTANTE: Removemos a sanitização excessiva que impedia a deleção.
-    // Enviamos o objeto trainedSkills completo, inclusive com os 'null',
-    // para que o Firebase saiba que deve apagar esses campos.
     const characterToSave = { ...character };
     
     if (id && id !== 'new' && !characterToSave.id) {
