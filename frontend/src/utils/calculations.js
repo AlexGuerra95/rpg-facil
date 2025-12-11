@@ -3,7 +3,6 @@ import { POWERS } from '../data/powers';
 import { CONDITIONS } from '../data/conditions';
 import { SKILLS } from '../data/skills';
 
-// Mapeamento de atributo por perícia
 export const SKILL_MAPPING = {
   acrobacia: 'agi', adestramento: 'pre', artes: 'pre', atletismo: 'for',
   atualidades: 'int', ciencias: 'int', crime: 'agi', diplomacia: 'pre',
@@ -45,12 +44,9 @@ const hasCondition = (conditions, conditionId) => {
 
 export const calculateInventoryCapacity = (strength) => strength <= 0 ? 2 : strength * 5;
 
-// --- CORREÇÃO CRÍTICA AQUI ---
-// Agora calcula Espaços baseado no PESO real do item, não na Categoria.
 export const calculateInventorySpacesUsed = (inventory) => {
   if (!inventory) return 0;
   return inventory.reduce((total, item) => {
-    // Tenta pegar 'spaces', se não tiver tenta 'slots', se não tiver assume 1
     const spaces = item.spaces !== undefined ? parseFloat(item.spaces) : (item.slots !== undefined ? parseFloat(item.slots) : 1);
     const quantity = parseInt(item.quantity) || 1;
     return total + (spaces * quantity);
@@ -198,17 +194,14 @@ export const getConditionDicePenalty = (attributeOrSkill, conditionList) => {
         if (conditionData && conditionData.effects && conditionData.effects.dicePenalty) {
             const { dicePenalty, attributes, skills } = conditionData.effects;
             let applies = false;
-
             if (attributes && attributes.includes('all')) applies = true;
             else if (attr && attributes && attributes.includes(attr)) applies = true;
             else if (skills && skills.includes(attributeOrSkill)) applies = true;
-
             if (applies) {
                 if (dicePenalty > maxPenalty) maxPenalty = dicePenalty;
             }
         }
     });
-
     return maxPenalty;
 };
 
@@ -226,7 +219,8 @@ export const getConditionSkillPenalty = (skillId, conditionList) => {
     return penalty;
 };
 
-export const calculateSkillModifier = (skillId, attributes, trainedSkills, powers = [], buffs = [], conditions = []) => {
+// --- MODIFICADOR DE PERÍCIA (ATUALIZADO COM BÔNUS DE ITEM) ---
+export const calculateSkillModifier = (skillId, attributes, trainedSkills, powers = [], buffs = [], conditions = [], inventory = []) => {
   const skill = SKILLS[skillId];
   if (!skill) return { bonus: 0, dice: 0, degree: null };
 
@@ -248,6 +242,28 @@ export const calculateSkillModifier = (skillId, attributes, trainedSkills, power
   if (skillId === 'percepcao' && powers.includes('visao_do_oculto')) bonus += 5;
   if (skillId === 'tecnologia' && powers.includes('hacker')) bonus += 5;
 
+  // --- AUTOMACAO: BÔNUS DE ITENS EQUIPADOS ---
+  // Verifica se tem item com nome da perícia (ex: "Vestimenta (Reflexos)")
+  if (inventory && inventory.length > 0) {
+      inventory.forEach(item => {
+          if (item.isEquipped) {
+              const nameLower = item.name.toLowerCase();
+              const skillName = skill.name.toLowerCase();
+              
+              // Verifica se o nome do item contém o nome da perícia
+              // Ex: "Vestimenta (Reflexos)" contem "reflexos"
+              if (nameLower.includes(skillName)) {
+                  let itemBonus = 2; // Bônus padrão de utensílio/vestimenta
+                  // Se for Aprimorado, aumenta para 5
+                  if (nameLower.includes('aprimorado') || (item.mods && item.mods.includes('mod_aprimorado'))) {
+                      itemBonus = 5;
+                  }
+                  bonus += itemBonus;
+              }
+          }
+      });
+  }
+
   bonus += getBuffBonus(buffs, `skill_${skillId}`); 
   bonus += getBuffBonus(buffs, 'all_skills'); 
   bonus += getConditionSkillPenalty(skillId, conditions);
@@ -255,7 +271,7 @@ export const calculateSkillModifier = (skillId, attributes, trainedSkills, power
   return { dice, bonus, degree };
 };
 
-// --- DADOS DAS PATENTES ---
+// --- PATENTES ---
 export const PATENTS_DATA = {
     'Recruta': { name: 'Recruta', credit: 'Baixo', limits: { I: 2, II: 0, III: 0, IV: 0 } },
     'Operador': { name: 'Operador', credit: 'Médio', limits: { I: 3, II: 1, III: 0, IV: 0 } },
@@ -264,23 +280,18 @@ export const PATENTS_DATA = {
     'Agente de Elite': { name: 'Agente de Elite', credit: 'Ilimitado', limits: { I: 3, II: 3, III: 3, IV: 2 } }
 };
 
-// --- FUNÇÃO GET PATENT DATA INTELIGENTE ---
 export const getPatentData = (arg1, arg2 = null) => {
     let nex, manualPatent, skills;
-    
-    // Verifica se o primeiro argumento é o objeto character completo
     if (typeof arg1 === 'object' && arg1 !== null) {
         nex = arg1.nex || 5;
         manualPatent = arg1.patent;
         skills = arg1.trainedSkills || {};
     } else {
-        // Fallback para chamadas antigas: getPatentData(nex, manualPatent)
         nex = arg1;
         manualPatent = arg2;
         skills = {};
     }
 
-    // 1. Base (Manual ou NEX)
     let data;
     if (manualPatent && PATENTS_DATA[manualPatent]) {
         data = { ...PATENTS_DATA[manualPatent] };
@@ -292,11 +303,9 @@ export const getPatentData = (arg1, arg2 = null) => {
         else data = { ...PATENTS_DATA['Agente de Elite'] };
     }
 
-    // Clonar limites para não alterar a constante original
     data.limits = { ...data.limits };
 
-    // 2. BÔNUS DE PROFISSÃO (Livro pág. 47)
-    // Treinado: +1 Cat I | Veterano: +1 Cat II | Expert: +1 Cat III
+    // Bônus de Profissão
     const profDegree = skills['profissao'];
     if (profDegree === 'Treinado') data.limits.I = (data.limits.I || 0) + 1;
     else if (profDegree === 'Veterano') data.limits.II = (data.limits.II || 0) + 1;
@@ -315,7 +324,6 @@ export const countCategoryItems = (inventory) => {
     });
     return counts;
 };
-
 export const canUseItemCategory = (character, category) => {
   const limits = getPatentLimits(character);
   if (category === '0') return true;

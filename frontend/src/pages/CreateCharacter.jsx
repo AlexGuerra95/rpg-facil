@@ -1,596 +1,643 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { useGame } from '../contexts/GameContext';
-import { Button } from '../components/ui/button';
-import { Input } from '../components/ui/input';
-import { Label } from '../components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '../components/ui/select';
-import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
-import { CLASSES } from '../data/classes';
-import { ORIGINS } from '../data/origins';
-import { SKILLS } from '../data/skills';
-import { calculateDerivedStats, calculateSkillModifier, getRitualLimit, getPowerLimit, getPatentData } from '../utils/calculations';
+import React, { useState, useEffect, useRef } from 'react';
+import { db } from '../services/firebase';
+import { doc, onSnapshot, updateDoc, increment } from 'firebase/firestore';
+import { Card } from './ui/card';
+import { StatControl } from './StatControl'; 
 import { 
-  ArrowLeft, Image as ImageIcon, Upload, MoveVertical, MoveHorizontal, ZoomIn, Info,
-  User, Activity, Brain, Zap, Backpack, Book, Star, BadgeCheck, CreditCard, Flame, Repeat
+  Heart, Zap, Brain, Shield, Sword, Book, Backpack, Flame, Lock, Syringe, 
+  Crosshair, Star, PlusCircle, Camera, MoveVertical, MoveHorizontal, ZoomIn, BadgeCheck 
 } from 'lucide-react';
+import { 
+  calculateDerivedStats, 
+  calculateSkillModifier, 
+  SKILL_MAPPING, 
+  getRitualLimit, 
+  getPowerLimit, 
+  getConditionDicePenalty,
+  calculateTotalRD,
+  getPatentData, 
+  PATENTS_DATA
+} from '../utils/calculations';
+import { SKILLS } from '../data/skills'; 
+import { POWER_SOUNDS } from '../data/powerSounds';
+import { CLASSES } from '../data/classes';
+import { ASSETS } from '../utils/assets'; 
+import ConditionBadges from './ConditionBadges';
+import { useGame } from '../contexts/GameContext';
 import { toast } from 'sonner';
-import InventoryTab from '../components/InventoryTab';
-import RitualsTab from '../components/RitualsTab';
-import PowersTab from '../components/PowersTab';
-import ClassAbilitiesTab from '../components/ClassAbilitiesTab';
-import LevelUpModal from '../components/LevelUpModal';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog'; 
+import { Button } from './ui/button'; 
+import InventoryTab from './InventoryTab';
+import RitualsTab from './RitualsTab';
+import PowersTab from './PowersTab';
+import ClassAbilitiesTab from './ClassAbilitiesTab';
+import BuffManager from './BuffManager';
+import LevelUpModal from './LevelUpModal';
 
-const TRAILS = {
-    combatente: ['Aniquilador', 'Comandante de Campo', 'Guerreiro', 'Operações Especiais', 'Tropa de Choque'],
-    especialista: ['Atirador de Elite', 'Infiltrador', 'Médico de Campo', 'Negociador', 'Técnico'],
-    ocultista: ['Conduíte', 'Flagelador', 'Graduado', 'Intuitivo', 'Lâmina Paranormal']
-};
+const VFX_STYLES = `
+  @keyframes subtle-breath { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
+  .animate-breath { animation: subtle-breath 4s ease-in-out infinite; will-change: transform; }
 
-const TRAIL_DESCRIPTIONS = {
-    'aniquilador': 'Foca em uma arma favorita, aumentando drasticamente sua letalidade e crítico.',
-    'comandante de campo': 'Lidera a equipe, concedendo bônus táticos e ações extras aos aliados.',
-    'guerreiro': 'Mestre do combate corpo a corpo, focado em manobras, bloqueios e contra-ataques.',
-    'operações especiais': 'Especialista em táticas de guerrilha, iniciativa, movimento e ataques múltiplos.',
-    'tropa de choque': 'A muralha do time. Focado em absorver dano, aumentar PV e proteger aliados.',
-    'atirador de elite': 'Mestre em armas de longo alcance. Ignora camuflagem e causa dano massivo à distância.',
-    'infiltrador': 'Especialista em furtividade e emboscadas. Causa dano extra em alvos desprevenidos.',
-    'médico de campo': 'O suporte vital. Cura aliados em combate e remove condições negativas.',
-    'negociador': 'Domina o campo social. Pode controlar inimigos e conseguir informações com lábia.',
-    'técnico': 'Mestre do improviso e inventário. Carrega mais itens e usa explosivos com eficiência.',
-    'conduíte': 'Amplifica o poder dos rituais. Aumenta alcance, área e pode acelerar a conjuração.',
-    'flagelador': 'Usa a própria dor como combustível. Pode gastar PV no lugar de PE para rituais.',
-    'graduado': 'O estudioso supremo. Aprende muito mais rituais e utiliza grimórios para conjurar.',
-    'intuitivo': 'Mente blindada. Tem grande resistência a dano mental e testes de vontade.',
-    'lâmina paranormal': 'Combina armas com rituais. Pode atacar usando Ocultismo e encantar sua arma.'
-};
+  @keyframes affinity-pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.4); } 70% { box-shadow: 0 0 0 10px rgba(255, 255, 255, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); } }
+  .animate-affinity { animation: affinity-pulse 2s infinite; }
+`;
 
-const CreateCharacter = () => {
-  const navigate = useNavigate();
-  const { id } = useParams();
-  const { saveCharacter, loadCharacter } = useGame();
+const Tabs = ({ children }) => <div className="w-full flex flex-col gap-4">{children}</div>;
+const TabList = ({ children }) => <div className="flex overflow-x-auto pb-2 border-b border-[#2a2a2a] gap-2 scrollbar-hide">{children}</div>;
+const TabTrigger = ({ active, id, onClick, icon: Icon, label }) => (
+  <button onClick={() => onClick(id)} className={`flex items-center gap-2 px-4 py-2 rounded-t-lg transition-all whitespace-nowrap font-medium text-sm ${active === id ? 'bg-[#b91c1c] text-white shadow-[0_-2px_10px_rgba(185,28,28,0.3)]' : 'bg-[#1a1a1a] text-gray-400 hover:text-white hover:bg-[#2a2a2a]'}`}><Icon size={16} /> {label}</button>
+);
 
-  const [character, setCharacter] = useState({
-    id: null,
-    name: '',
-    classId: 'combatente',
-    trail: '', 
-    originId: 'investigador',
-    nex: 5,
-    attributes: { agi: 1, for: 1, int: 1, pre: 1, vig: 1 },
-    trainedSkills: {},
-    inventory: [],
-    rituals: [],
-    powers: [], 
-    conditions: [],
-    profilePicture: '',
-    avatarPositionY: 20,
-    avatarPositionX: 50,
-    avatarScale: 1 
-  });
-
-  const [availablePoints, setAvailablePoints] = useState(4); 
+const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isGM = false }) => {
+  const { sendChatMessage } = useGame();
+  const [character, setCharacter] = useState(null);
+  const [activeTab, setActiveTab] = useState('geral');
+  const [currentStats, setCurrentStats] = useState({ pv: 0, pe: 0, san: 0 });
+  const [showBuffManager, setShowBuffManager] = useState(false);
+  const [showImageAdjust, setShowImageAdjust] = useState(false);
   const [showLevelUp, setShowLevelUp] = useState(false);
-
-  // --- CÁLCULOS PRÉVIOS ---
-  const derivedStats = calculateDerivedStats(character);
-  const currentClass = CLASSES[character.classId];
-  const currentOrigin = ORIGINS[character.originId];
-  const patentData = getPatentData ? getPatentData(character.nex || 5) : { name: 'Recruta', credit: 'Baixo', limits: {} };
-
-  // Cálculo do Limite de Perícias (TRAVA)
-  const getSkillLimitCalc = () => {
-      const int = character.attributes.int;
-      if (character.classId === 'combatente') return 5 + int;
-      if (character.classId === 'especialista') return 9 + int;
-      if (character.classId === 'ocultista') return 7 + int;
-      return 2; 
-  };
-  const skillLimit = getSkillLimitCalc();
-  const currentSkillsCount = Object.values(character.trainedSkills).filter(val => val).length;
+  const [prevNex, setPrevNex] = useState(null);
+  const [showAffinityModal, setShowAffinityModal] = useState(false); 
   
-  const ritualLimit = getRitualLimit ? getRitualLimit(character) : 0;
-  const powerLimit = getPowerLimit ? getPowerLimit(character.nex) : 0;
-
-  // --- LÓGICA DE CLIQUE NA PERÍCIA (CORRIGIDA PARA FORÇAR ATUALIZAÇÃO) ---
-  const handleSkillToggle = (skillId) => {
-    const currentDegree = character.trainedSkills[skillId];
-    const nex = character.nex;
-
-    // 1. ADICIONAR (Verifica Limite)
-    if (!currentDegree) {
-        if (currentSkillsCount >= skillLimit) {
-            toast.error(`Limite de perícias atingido! (${skillLimit})`, { duration: 2000 });
-            return;
-        }
-    }
-
-    // 2. CICLO INTELIGENTE
-    let nextDegree = null;
-    if (!currentDegree) {
-        nextDegree = 'Treinado';
-    } else if (currentDegree === 'Treinado') {
-        // Se tentar virar Veterano sem NEX, remove a perícia
-        if (nex >= 35) nextDegree = 'Veterano';
-        else nextDegree = null; // Remove
-    } else if (currentDegree === 'Veterano') {
-        // Se tentar virar Expert sem NEX, remove a perícia
-        if (nex >= 70) nextDegree = 'Expert';
-        else nextDegree = null; // Remove
-    } else {
-        // Expert -> Remove
-        nextDegree = null;
-    }
-
-    // 3. ATUALIZA O ESTADO
-    setCharacter(prev => {
-      const newSkills = { ...prev.trainedSkills };
-      
-      if (nextDegree) {
-          // Adiciona ou Atualiza
-          newSkills[skillId] = nextDegree;
-      } else {
-          // IMPORTANTE: Definimos como null em vez de delete
-          // Isso força o banco de dados a sobrescrever o valor antigo com nulo
-          newSkills[skillId] = null;
-      }
-      
-      return { ...prev, trainedSkills: newSkills };
-    });
-  };
+  const powerAudioRef = useRef(null);
+  const wasPowerActiveRef = useRef(false);
 
   useEffect(() => {
-    if (id && id !== 'new') {
-      loadCharacter(id).then((data) => {
-        if (data) {
-            let formattedSkills = data.trainedSkills;
-            if (Array.isArray(data.trainedSkills)) {
-                formattedSkills = {};
-                data.trainedSkills.forEach(s => formattedSkills[s] = 'Treinado');
-            }
-            setCharacter({ 
-                ...data,
-                id: id,
-                trainedSkills: formattedSkills || {}, 
-                powers: data.powers || [],
-                avatarScale: data.avatarScale || 1,
-                avatarPositionX: data.avatarPositionX || 50,
-                trail: data.trail || ''
-            });
-        }
-      });
-    } else if (id === 'new') {
-        applyOriginBonuses('investigador', null);
-    }
-  }, [id]);
-
-  const applyOriginBonuses = (newOriginId, oldOriginId) => {
-    setCharacter(prev => {
-        let newSkills = { ...prev.trainedSkills };
-        
-        // Remove bônus da origem antiga (setando para null para apagar do banco)
-        if (oldOriginId && ORIGINS[oldOriginId]) {
-            const oldOrigin = ORIGINS[oldOriginId];
-            if (oldOrigin.bonusSkills) {
-                oldOrigin.bonusSkills.forEach(skillName => {
-                    const skillId = Object.keys(SKILLS).find(key => SKILLS[key].name === skillName);
-                    if (skillId && newSkills[skillId] === 'Treinado') {
-                        newSkills[skillId] = null;
-                    }
-                });
-            }
-        }
-        
-        // Adiciona bônus da nova origem
-        if (newOriginId && ORIGINS[newOriginId]) {
-            const newOrigin = ORIGINS[newOriginId];
-            if (newOrigin.bonusSkills) {
-                newOrigin.bonusSkills.forEach(skillName => {
-                    const skillId = Object.keys(SKILLS).find(key => SKILLS[key].name === skillName);
-                    // Só adiciona se não tiver (evita sobrescrever Veterano/Expert)
-                    if (skillId && !newSkills[skillId]) {
-                        newSkills[skillId] = 'Treinado';
-                    }
-                });
-            }
-        }
-        return { ...prev, originId: newOriginId, trainedSkills: newSkills };
-    });
-  };
-
-  const handleOriginChange = (val) => {
-      const oldOrigin = character.originId;
-      applyOriginBonuses(val, oldOrigin);
-  };
-
-  useEffect(() => {
-    const currentTotal = Object.values(character.attributes).reduce((sum, val) => sum + val, 0);
-    setAvailablePoints(9 - currentTotal); 
-  }, [character.attributes]);
-
-  const handleAttributeChange = (attr, value) => {
-    const newValue = Math.max(0, Math.min(5, value)); 
-    setCharacter(prev => ({
-      ...prev,
-      attributes: { ...prev.attributes, [attr]: newValue }
-    }));
-  };
-
-  const handleNexChange = (val) => {
-      const newNex = parseInt(val);
-      if (newNex > character.nex) {
-          setShowLevelUp(true); 
-      }
-      setCharacter({ ...character, nex: newNex });
-  };
-
-  const processImage = (file) => {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.readAsDataURL(file);
-        reader.onload = (event) => {
-            const img = new Image();
-            img.src = event.target.result;
-            img.onload = () => {
-                const canvas = document.createElement('canvas');
-                const MAX_WIDTH = 800;
-                const scaleSize = MAX_WIDTH / img.width;
-                const width = (img.width > MAX_WIDTH) ? MAX_WIDTH : img.width;
-                const height = (img.width > MAX_WIDTH) ? img.height * scaleSize : img.height;
-
-                canvas.width = width;
-                canvas.height = height;
-
-                const ctx = canvas.getContext('2d');
-                ctx.drawImage(img, 0, 0, width, height);
-                resolve(canvas.toDataURL('image/webp', 0.8));
-            };
-            img.onerror = (err) => reject(err);
-        };
-        reader.onerror = (err) => reject(err);
-    });
-  };
-
-  const handleImageUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    
-    if (!file.type.startsWith('image/')) {
-        toast.error("Por favor, selecione uma imagem.");
+    if (initialData) {
+        setCharacter(initialData);
+        const stats = initialData.stats || {};
+        setCurrentStats({ pv: stats.pv || 0, pe: stats.pe || 0, san: stats.san || 0 });
         return;
     }
+    if (!characterId) return;
+    const charRef = doc(db, 'characters', characterId);
+    const unsubscribe = onSnapshot(charRef, (snapshot) => {
+      if (snapshot.exists()) {
+        const rawData = snapshot.data();
+        const data = { 
+            id: snapshot.id, 
+            ...rawData,
+            attributes: rawData.attributes || { agi: 1, for: 1, int: 1, pre: 1, vig: 1 },
+            trainedSkills: rawData.trainedSkills || {},
+            inventory: rawData.inventory || [],
+            rituals: rawData.rituals || [],
+            powers: rawData.powers || [],
+            conditions: rawData.conditions || [],
+            buffs: rawData.buffs || [],
+            avatarPositionX: rawData.avatarPositionX || 50,
+            avatarPositionY: rawData.avatarPositionY || 20,
+            avatarScale: rawData.avatarScale || 1,
+            profilePictureTransform: rawData.profilePictureTransform || '',
+            affinity: rawData.affinity || null,
+            patent: rawData.patent || null 
+        };
+        
+        if (prevNex !== null && data.nex > prevNex) {
+            setShowLevelUp(true);
+        }
+        setPrevNex(data.nex);
 
-    try {
-      const compressedImage = await processImage(file);
-      setCharacter(prev => ({ ...prev, profilePicture: compressedImage }));
-      toast.success("Imagem processada com sucesso!");
-    } catch (error) {
-      console.error(error);
-      toast.error("Erro ao processar imagem.");
+        setCharacter(data);
+        const derived = calculateDerivedStats(data);
+        setCurrentStats({
+          pv: data.currentPV !== undefined ? data.currentPV : derived.pv,
+          pe: data.currentPE !== undefined ? data.currentPE : derived.pe,
+          san: data.currentSAN !== undefined ? data.currentSAN : derived.san
+        });
+      }
+    });
+    return unsubscribe;
+  }, [characterId, initialData]);
+
+  useEffect(() => {
+    const isActive = character?.specialPower?.isActive;
+    const element = character?.specialPower?.element;
+    if (isActive && !wasPowerActiveRef.current) {
+        const soundSrc = POWER_SOUNDS[element];
+        if (soundSrc) {
+            if (powerAudioRef.current) powerAudioRef.current.pause();
+            const audio = new Audio(soundSrc);
+            audio.volume = 0.3; audio.loop = false; 
+            audio.play().catch(e => console.log("Audio play failed", e));
+            powerAudioRef.current = audio;
+            setTimeout(() => { if (powerAudioRef.current === audio) audio.pause(); }, 5000);
+        }
+    } else if (!isActive && wasPowerActiveRef.current) {
+        if (powerAudioRef.current) { powerAudioRef.current.pause(); powerAudioRef.current = null; }
     }
+    if (character) wasPowerActiveRef.current = isActive;
+    return () => { if (powerAudioRef.current) powerAudioRef.current.pause(); };
+  }, [character?.specialPower?.isActive, character?.specialPower?.element]);
+
+  const handleStatChange = async (stat, value) => {
+    if ((readOnly && !isGM) || !characterId) return;
+    const newValue = typeof value === 'number' ? value : parseInt(value) || 0;
+    setCurrentStats(prev => ({ ...prev, [stat]: newValue }));
+    try { await updateDoc(doc(db, 'characters', characterId), { [`current${stat.toUpperCase()}`]: newValue }); } catch (e) {}
   };
 
-  // --- FUNÇÃO DE SALVAR CORRIGIDA ---
-  const handleSave = async () => {
-    if (!character.name.trim()) {
-      toast.error('Digite um nome');
-      return;
-    }
+  const handleGMBoost = async (stat, amount) => {
+      if (!characterId) return;
+      try {
+          await updateDoc(doc(db, 'characters', characterId), { [`current${stat.toUpperCase()}`]: increment(amount) });
+          toast.success(`Boost aplicado!`);
+      } catch (e) { toast.error("Erro"); }
+  };
 
-    // IMPORTANTE: Removemos a sanitização excessiva que impedia a deleção.
-    // Enviamos o objeto trainedSkills completo, inclusive com os 'null',
-    // para que o Firebase saiba que deve apagar esses campos.
-    const characterToSave = { ...character };
+  const handleUpdatePatent = async (newPatent) => {
+      if (!characterId) return;
+      const val = newPatent === "" ? null : newPatent;
+      try {
+          await updateDoc(doc(db, 'characters', characterId), { patent: val });
+          toast.success(val ? `Promovido para ${val}!` : 'Patente redefinida para Automática (NEX).');
+      } catch (e) { toast.error("Erro ao mudar patente"); }
+  };
+
+  const saveImageAdjust = async () => {
+      if(readOnly || !characterId) return;
+      try {
+          await updateDoc(doc(db, 'characters', characterId), {
+              avatarPositionX: character.avatarPositionX,
+              avatarPositionY: character.avatarPositionY,
+              avatarScale: character.avatarScale
+          });
+          setShowImageAdjust(false);
+          toast.success("Foto ajustada!");
+      } catch(e) { toast.error("Erro ao salvar"); }
+  };
+
+  const handleFullUpdate = async (updatedCharacter) => {
+    setCharacter(updatedCharacter);
+    if(readOnly || !characterId) return;
+    try { 
+        const { id, ...dataToSave } = updatedCharacter;
+        await updateDoc(doc(db, 'characters', characterId), dataToSave);
+    } catch(e) { console.error("Erro ao salvar ficha:", e); toast.error("Erro ao salvar"); }
+  };
+
+  const handleConditionsUpdate = async (newConditionsList) => {
+      if ((readOnly && !isGM) || !characterId) return;
+      try {
+          const conditions = Array.isArray(newConditionsList) ? newConditionsList : (newConditionsList.conditions || []);
+          await updateDoc(doc(db, 'characters', characterId), { conditions: conditions });
+      } catch (error) { console.error(error); }
+  };
+
+  const handleUpdateBuffs = async (newBuffs) => {
+    if(readOnly || !characterId) return;
+    const getPvBonus = (list) => list.filter(b => b.stat === 'pv_max').reduce((acc, b) => acc + (parseInt(b.value) || 0), 0);
+    const oldPvBonus = getPvBonus(character.buffs || []);
+    const newPvBonus = getPvBonus(newBuffs);
+    const diff = newPvBonus - oldPvBonus;
+
+    let updates = { buffs: newBuffs };
+    if (diff !== 0) {
+        const newCurrentPV = Math.max(0, (character.currentPV || 0) + diff);
+        updates.currentPV = newCurrentPV;
+    }
+    setCharacter({ ...character, ...updates });
+    try { await updateDoc(doc(db, 'characters', characterId), updates); toast.success("Efeitos atualizados"); } 
+    catch(e) { toast.error("Erro ao salvar efeitos"); }
+  };
+
+  const togglePower = async () => {
+    if (character.specialPower?.isLocked && !isGM) { toast.error("Este poder está bloqueado pelo Mestre."); return; }
+    if ((readOnly && !isGM) || !characterId || !character.specialPower) return;
+    const newState = !character.specialPower.isActive;
+    try {
+        await updateDoc(doc(db, 'characters', characterId), { 'specialPower.isActive': newState });
+        if (newState) sendChatMessage(`⚡ **${character.name}** despertou: **${character.specialPower.name}**!`, 'system');
+        toast(newState ? "PODER ATIVADO!" : "Poder desativado", { icon: newState ? '🔥' : 'zzz', style: { backgroundColor: newState ? '#b91c1c' : '#333', color: 'white' } });
+    } catch (e) { console.error(e); }
+  };
+
+  const handleSelectAffinity = async (element) => {
+      if(readOnly || !characterId) return;
+      try {
+          await updateDoc(doc(db, 'characters', characterId), { affinity: element });
+          setShowAffinityModal(false);
+          toast.success(`Afinidade com ${element} despertada!`);
+          sendChatMessage(`🌀 **${character.name}** transcendeu seus limites e despertou afinidade com **${element.toUpperCase()}**!`, 'system');
+      } catch(e) { toast.error("Erro ao salvar afinidade"); }
+  };
+
+  const handleWeaponAttack = (weapon) => {
+      const isRanged = weapon.type === 'weapon' && (weapon.range && weapon.range !== 'Curto');
+      const isFirearm = weapon.damageType === 'Balístico' || isRanged;
+      const skillName = isFirearm ? 'pontaria' : 'luta';
+      
+      const skillObj = Object.values(SKILLS).find(s => s.name.toLowerCase() === skillName);
+      const skillId = skillObj ? skillObj.id : skillName;
+      const skillAttr = SKILL_MAPPING[skillId] || (isFirearm ? 'agi' : 'for');
+      
+      // Passando inventory para calcular bônus de itens (se tiver)
+      const result = calculateSkillModifier(
+          skillId, 
+          derivedStats.finalAttributes, 
+          character.trainedSkills, 
+          character.powers, 
+          character.buffs, 
+          character.conditions,
+          character.inventory // NOVO: Passando inventário
+      );
+      
+      let penalty = getConditionDicePenalty ? getConditionDicePenalty(skillAttr, character.conditions) : 0;
+      if (derivedStats.isOverloaded && ['for', 'agi', 'vig'].includes(skillAttr)) {
+          penalty += 2;
+      }
+
+      const finalDiceCount = Math.max(0, result.dice - penalty);
+      let rolls = [], d20Result = 0;
+      let penaltyMsg = penalty > 0 ? ` (Penalidade: -${penalty}d)` : "";
+
+      if (finalDiceCount <= 0) {
+          rolls = Array.from({ length: 2 }, () => Math.floor(Math.random() * 20) + 1);
+          d20Result = Math.min(...rolls);
+          penaltyMsg += " (Inapto)";
+      } else {
+          rolls = Array.from({ length: finalDiceCount }, () => Math.floor(Math.random() * 20) + 1);
+          d20Result = Math.max(...rolls);
+      }
+
+      // --- CORREÇÃO: BÔNUS DE MODIFICAÇÕES NA ARMA ---
+      let weaponBonus = 0;
+      const weaponNameLower = weapon.name.toLowerCase();
+      // Certeira ou Alongada = +2 no teste de ataque
+      if (weaponNameLower.includes('certeira') || weaponNameLower.includes('alongada')) weaponBonus += 2;
+      // Se a arma tiver mods salvos no array (futuro)
+      if (weapon.mods && (weapon.mods.includes('mod_certeira') || weapon.mods.includes('mod_alongada'))) weaponBonus += 2;
+
+      const totalHit = d20Result + result.bonus + weaponBonus;
+
+      let critRange = 20;
+      let critMult = 2;
+      if (weapon.critical) {
+          if (weapon.critical.includes('/')) {
+              critRange = parseInt(weapon.critical.split('/')[0]) || 20;
+              critMult = parseInt(weapon.critical.split('/')[1].replace('x','')) || 2;
+          } else if (weapon.critical.includes('x')) {
+              critMult = parseInt(weapon.critical.replace('x', '')) || 2;
+          }
+      }
+      const isCrit = d20Result >= critRange;
+      
+      const hitMsg = `🎲 **${character.name}** atacou com **${weapon.name}**!\n` +
+                      `Teste (${skillName}): [${rolls.join(', ')}]${penaltyMsg} + ${result.bonus}` + 
+                      (weaponBonus > 0 ? ` + ${weaponBonus} (Arma)` : '') + 
+                      ` = **${totalHit}**` +
+                      (isCrit ? ` 💥 **CRÍTICO!**` : ``);
+      
+      const damageMsg = `\n🗡️ Dano Base: **${weapon.damage}**` + (isCrit ? ` (Crítico: ${critMult}x)` : ``) + `\nTipo: ${weapon.damageType || 'Físico'}`;
+
+      sendChatMessage(hitMsg + damageMsg);
+      if (isCrit) playSound(POWER_SOUNDS.Energia, 0.5);
+      else playSound(POWER_SOUNDS.Sangue, 0.3);
+  };
+
+  const playSound = (url, vol) => { try { const a = new Audio(url); a.volume = vol; a.play(); } catch(e){} };
+
+  const getVFXClass = () => {
+    if (character?.specialPower?.isActive) {
+        const el = character.specialPower.element.toLowerCase();
+        return `vfx-${el}`; 
+    }
+    return 'border-[#2a2a2a] bg-[#1a1a1a]/80'; 
+  };
+
+  const getTextVFXClass = () => {
+    if (character?.specialPower?.isActive) {
+        const el = character.specialPower.element.toLowerCase();
+        return `text-vfx-${el}`; 
+    }
+    return 'text-gray-400'; 
+  };
+
+  if (!character) return <div className="p-8 text-center text-gray-500">Carregando...</div>;
+
+  const isPowerActive = character.specialPower?.isActive;
+  const isLocked = character.specialPower?.isLocked;
+  const vfxClass = getVFXClass();
+  const textVfxClass = getTextVFXClass();
+
+  const finalAttributes = { ...character.attributes };
+  if (isPowerActive && character.specialPower.bonuses) {
+      Object.keys(finalAttributes).forEach(attr => { finalAttributes[attr] += (character.specialPower.bonuses[attr] || 0); });
+  }
+
+  const isMonster = !!initialData;
+  const derivedStats = isMonster ? { pv: character.stats.pv, pe: 0, san: 0, defense: character.stats.defense, maxLoad: 99, finalAttributes: character.attributes, isOverloaded: false } 
+                                 : calculateDerivedStats(character); 
+  
+  const currentRD = calculateTotalRD ? calculateTotalRD(character) : {};
+
+  const patentData = getPatentData ? getPatentData(character) : { name: 'Recruta', credit: 'Baixo', limits: {} };
+
+  const rollDice = (label, attributeValue, bonus = 0, attributeName = null) => {
+    const attr = attributeName || label.toLowerCase();
+    let penalty = getConditionDicePenalty ? getConditionDicePenalty(attr, character.conditions) : 0;
+    if (derivedStats.isOverloaded && ['for', 'agi', 'vig'].includes(attr)) penalty += 2;
+
+    const finalDiceCount = Math.max(0, attributeValue - penalty);
     
-    if (id && id !== 'new' && !characterToSave.id) {
-        characterToSave.id = id;
-    }
+    let rolls = [], resultValue = 0, messageDetails = "";
+    let penaltyText = penalty > 0 ? ` (Penalidade: -${penalty}d)` : "";
 
-    try {
-      await saveCharacter(characterToSave);
-      toast.success('Ficha salva com sucesso!');
-      navigate('/');
-    } catch (error) {
-      console.error(error);
-      toast.error('Erro ao salvar ficha.');
+    if (finalDiceCount <= 0) {
+        rolls = Array.from({ length: 2 }, () => Math.floor(Math.random() * 20) + 1);
+        resultValue = Math.min(...rolls);
+        messageDetails = `[${rolls.join(', ')}] (Menor: ${resultValue}) ${penaltyText} (Inapto)`;
+    } else {
+        rolls = Array.from({ length: finalDiceCount }, () => Math.floor(Math.random() * 20) + 1);
+        resultValue = Math.max(...rolls);
+        messageDetails = `[${rolls.join(', ')}] (Maior: ${resultValue}) ${penaltyText}`;
     }
+    const total = resultValue + bonus;
+    sendChatMessage(`🎲 **${character.name}** rolou **${label}**:\n${messageDetails} ${bonus > 0 ? `+ ${bonus}` : ''} = **${total}**`);
+    toast.success(`Rolagem enviada: ${total}`);
   };
 
-  const getSkillColor = (degree) => {
-      if (degree === 'Expert') return 'border-red-600 bg-red-900/20';
-      if (degree === 'Veterano') return 'border-orange-500 bg-orange-900/20';
-      if (degree === 'Treinado') return 'border-yellow-500 bg-yellow-900/20';
-      return 'border-[#2a2a2a] bg-[#0f0f0f] hover:border-[#3a3a3a]';
+  const getSkillBadgeColor = (degree) => {
+      if (degree === 'Expert') return 'bg-red-900/50 text-red-200 border-red-800';
+      if (degree === 'Veterano') return 'bg-orange-900/50 text-orange-200 border-orange-800';
+      if (degree === 'Treinado') return 'bg-yellow-900/50 text-yellow-200 border-yellow-800';
+      return '';
   };
+
+  const getSkillLimit = () => {
+      const int = derivedStats.finalAttributes.int || 1;
+      let base = 0;
+      if (character.classId === 'combatente') base = 1 + int; 
+      if (character.classId === 'especialista') base = 7 + int;
+      if (character.classId === 'ocultista') base = 3 + int;
+      return Math.max(1, base) + 2; 
+  };
+  const currentSkillsCount = Object.keys(character.trainedSkills || {}).length;
+  const ritualLimit = getRitualLimit(character);
+  const powerLimit = getPowerLimit(character.nex);
+
+  const weapons = isMonster ? (character.attacks || []).map(atk => ({ name: atk.name, damage: atk.damage, critical: '-', range: '-', type: 'Ataque' })) : character.inventory?.filter(i => i.type === 'weapon') || [];
+  const armors = !isMonster ? character.inventory?.filter(i => i.type === 'armor') || [] : [];
+  const rituals = character.rituals || [];
+  
+  const currentImage = (isPowerActive && character.profilePictureTransform) ? character.profilePictureTransform : character.profilePicture;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#0a0a0a] via-[#1a0f0f] to-[#0f0a0a] p-4 md:p-6">
-      <div className="max-w-6xl mx-auto">
-        <Button variant="ghost" onClick={() => navigate('/')} className="mb-6 text-gray-400 hover:text-white">
-          <ArrowLeft className="w-4 h-4 mr-2" /> Voltar ao Lobby
-        </Button>
+    <div className="space-y-6 pb-24 md:pb-6">
+      <style>{VFX_STYLES}</style>
 
-        <Card className="bg-[#1a1a1a]/90 backdrop-blur-md border-[#2a2a2a]">
-          <CardHeader>
-            <CardTitle className="text-3xl text-white" style={{ fontFamily: 'EB Garamond, serif' }}>
-              {id === 'new' ? 'Criar Ficha' : 'Editar Ficha'}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Tabs defaultValue="basic" className="w-full">
+      {isGM && !isMonster && (
+          <div className="bg-red-950/30 border border-red-900/50 p-3 rounded-lg flex flex-col gap-2 mb-4 animate-in slide-in-from-top-2">
+              <div className="flex items-center gap-2 text-red-200 text-xs font-bold uppercase tracking-wider border-b border-red-900/30 pb-1">
+                  <Syringe size={14} /> Painel do Mestre (Buff/Nerf)
+              </div>
+              <div className="flex items-center justify-between bg-red-900/20 p-2 rounded border border-red-900/30 mb-2">
+                  <div className="flex items-center gap-2 text-red-200">
+                      <BadgeCheck size={16} />
+                      <span className="text-xs font-bold">Patente:</span>
+                  </div>
+                  <select 
+                      value={character.patent || ""} 
+                      onChange={(e) => handleUpdatePatent(e.target.value)}
+                      className="bg-[#0f0f0f] text-white text-xs border border-red-900/50 rounded px-2 py-1 outline-none focus:border-red-500"
+                  >
+                      <option value="">Automático (NEX)</option>
+                      {PATENTS_DATA && Object.keys(PATENTS_DATA).map(pat => (
+                          <option key={pat} value={pat}>{pat}</option>
+                      ))}
+                  </select>
+              </div>
               
-              {/* --- LISTA DE ABAS --- */}
-              <TabsList className="flex w-full overflow-x-auto bg-[#0f0f0f] p-2 border-b border-[#2a2a2a] scrollbar-hide gap-2 justify-start">
-                <TabsTrigger value="basic" className="shrink-0 flex items-center gap-2 data-[state=active]:bg-[#b91c1c] data-[state=active]:text-white text-gray-400 px-4 py-2 rounded-md transition-colors group">
-                    <User size={18} /> <span className="hidden md:inline group-data-[state=active]:inline text-xs md:text-sm font-bold">Básico</span>
-                </TabsTrigger>
-                <TabsTrigger value="attributes" className="shrink-0 flex items-center gap-2 data-[state=active]:bg-[#b91c1c] data-[state=active]:text-white text-gray-400 px-4 py-2 rounded-md transition-colors group">
-                    <Activity size={18} /> <span className="hidden md:inline group-data-[state=active]:inline text-xs md:text-sm font-bold">Atributos</span>
-                </TabsTrigger>
-                <TabsTrigger value="class_abilities" className="shrink-0 flex items-center gap-2 data-[state=active]:bg-[#b91c1c] data-[state=active]:text-white text-gray-400 px-4 py-2 rounded-md transition-colors group">
-                    <Star size={18} /> <span className="hidden md:inline group-data-[state=active]:inline text-xs md:text-sm font-bold">Habilidades</span>
-                </TabsTrigger>
-                <TabsTrigger value="skills" className="shrink-0 flex items-center gap-2 data-[state=active]:bg-[#b91c1c] data-[state=active]:text-white text-gray-400 px-4 py-2 rounded-md transition-colors group">
-                    <Brain size={18} /> <span className="hidden md:inline group-data-[state=active]:inline text-xs md:text-sm font-bold">Perícias</span>
-                </TabsTrigger>
-                <TabsTrigger value="powers" className="shrink-0 flex items-center gap-2 data-[state=active]:bg-[#b91c1c] data-[state=active]:text-white text-gray-400 px-4 py-2 rounded-md transition-colors group">
-                    <Zap size={18} /> <span className="hidden md:inline group-data-[state=active]:inline text-xs md:text-sm font-bold">Poderes</span>
-                </TabsTrigger>
-                <TabsTrigger value="inventory" className="shrink-0 flex items-center gap-2 data-[state=active]:bg-[#b91c1c] data-[state=active]:text-white text-gray-400 px-4 py-2 rounded-md transition-colors group">
-                    <Backpack size={18} /> <span className="hidden md:inline group-data-[state=active]:inline text-xs md:text-sm font-bold">Inventário</span>
-                </TabsTrigger>
-                <TabsTrigger value="rituals" className="shrink-0 flex items-center gap-2 data-[state=active]:bg-[#b91c1c] data-[state=active]:text-white text-gray-400 px-4 py-2 rounded-md transition-colors group">
-                    <Book size={18} /> <span className="hidden md:inline group-data-[state=active]:inline text-xs md:text-sm font-bold">Rituais</span>
-                </TabsTrigger>
-              </TabsList>
+              <div className="grid grid-cols-3 gap-4">
+                  <div className="flex gap-1 items-center"><span className="text-xs text-red-400 font-mono w-6">PV</span><button onClick={() => handleGMBoost('pv', 5)} className="bg-red-900/50 hover:bg-red-800 px-2 rounded text-xs text-white">+5</button><button onClick={() => handleGMBoost('pv', 10)} className="bg-red-900/50 hover:bg-red-800 px-2 rounded text-xs text-white">+10</button></div>
+                  <div className="flex gap-1 items-center"><span className="text-xs text-yellow-400 font-mono w-6">PE</span><button onClick={() => handleGMBoost('pe', 2)} className="bg-yellow-900/50 hover:bg-yellow-800 px-2 rounded text-xs text-white">+2</button><button onClick={() => handleGMBoost('pe', 5)} className="bg-yellow-900/50 hover:bg-yellow-800 px-2 rounded text-xs text-white">+5</button></div>
+                  <div className="flex gap-1 items-center"><span className="text-xs text-blue-400 font-mono w-6">SAN</span><button onClick={() => handleGMBoost('san', 2)} className="bg-blue-900/50 hover:bg-blue-800 px-2 rounded text-xs text-white">+2</button><button onClick={() => handleGMBoost('san', -2)} className="bg-blue-900/50 hover:bg-blue-800 px-2 rounded text-xs text-white">-2</button></div>
+              </div>
+          </div>
+      )}
 
-              <TabsContent value="basic" className="space-y-6 mt-6">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <div className="md:col-span-1 flex flex-col items-center space-y-4">
-                        <div className="w-40 h-40 rounded-full border-4 border-[#2a2a2a] overflow-hidden bg-[#0a0a0a] relative group shadow-xl">
-                            {character.profilePicture ? (
-                                <img 
-                                    src={character.profilePicture} 
-                                    alt="Preview" 
-                                    className="w-full h-full object-cover" 
-                                    style={{ 
-                                        objectPosition: `${character.avatarPositionX || 50}% ${character.avatarPositionY || 20}%`,
-                                        transform: `scale(${character.avatarScale || 1})`,
-                                        transformOrigin: 'center'
-                                    }} 
-                                    onError={(e) => e.target.style.display='none'} 
-                                />
-                            ) : (
-                                <div className="w-full h-full flex items-center justify-center text-gray-700"><ImageIcon className="w-12 h-12" /></div>
-                            )}
-                            <label htmlFor="avatar-upload" className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"><Upload className="w-8 h-8 text-white" /></label>
-                        </div>
-                        <div className="w-full space-y-3">
-                            <div className="text-[10px] text-center text-gray-500 mb-1">
-                                Para tokens transparentes, use PNG ou WEBP.
-                            </div>
-                            <div>
-                                <Input id="avatar-upload" type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
-                                <Button variant="outline" onClick={() => document.getElementById('avatar-upload').click()} className="bg-[#0f0f0f] border-[#2a2a2a] text-white text-xs w-full">
-                                    <Upload className="w-3 h-3 mr-2" /> Escolher Arquivo
-                                </Button>
-                            </div>
-                            
-                            {character.profilePicture && (
-                                <div className="space-y-2 bg-[#0f0f0f] p-3 rounded border border-[#2a2a2a]">
-                                    <div>
-                                        <div className="flex justify-between text-xs text-gray-400 mb-1"><span className="flex items-center gap-1"><MoveHorizontal size={10} /> Posição X</span><span>{character.avatarPositionX || 50}%</span></div>
-                                        <input type="range" min="0" max="100" value={character.avatarPositionX || 50} onChange={(e) => setCharacter({...character, avatarPositionX: Number(e.target.value)})} className="w-full h-1 bg-[#333] rounded-lg appearance-none cursor-pointer accent-[#b91c1c]" />
-                                    </div>
-                                    <div>
-                                        <div className="flex justify-between text-xs text-gray-400 mb-1"><span className="flex items-center gap-1"><MoveVertical size={10} /> Posição Y</span><span>{character.avatarPositionY || 20}%</span></div>
-                                        <input type="range" min="0" max="100" value={character.avatarPositionY || 20} onChange={(e) => setCharacter({...character, avatarPositionY: Number(e.target.value)})} className="w-full h-1 bg-[#333] rounded-lg appearance-none cursor-pointer accent-[#b91c1c]" />
-                                    </div>
-                                    <div>
-                                        <div className="flex justify-between text-xs text-gray-400 mb-1"><span className="flex items-center gap-1"><ZoomIn size={10} /> Zoom</span><span>{character.avatarScale || 1}x</span></div>
-                                        <input type="range" min="1" max="3" step="0.1" value={character.avatarScale || 1} onChange={(e) => setCharacter({...character, avatarScale: Number(e.target.value)})} className="w-full h-1 bg-[#333] rounded-lg appearance-none cursor-pointer accent-[#b91c1c]" />
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    </div>
+      <div className={`flex flex-col items-center space-y-4 p-6 rounded-xl relative overflow-hidden transition-all duration-500 ${vfxClass} z-0`}>
+        {currentImage && <div className="absolute inset-0 opacity-20 bg-center bg-cover blur-sm -z-10" style={{ backgroundImage: `url(${currentImage})` }}></div>}
+        
+        <div className="absolute top-4 right-4 z-20 flex gap-2">
+            {!isMonster && (
+                <button onClick={() => setShowImageAdjust(true)} className="p-2 rounded-full border-2 bg-black/50 text-gray-400 border-gray-600 hover:text-white hover:border-white transition-colors" title="Ajustar Foto">
+                    <Camera size={24} />
+                </button>
+            )}
+            {!isMonster && !readOnly && (
+                <button onClick={() => setShowBuffManager(true)} className="p-2 rounded-full border-2 bg-black/50 text-[#facc15] border-[#facc15]/50 hover:bg-[#facc15] hover:text-black transition-colors" title="Efeitos Temporários">
+                    <Zap size={24} />
+                </button>
+            )}
+            {!isMonster && character.specialPower && character.specialPower.name && (
+                <button onClick={togglePower} className={`p-2 rounded-full border-2 transition-all duration-300 ${isPowerActive ? 'bg-white text-black scale-110 shadow-[0_0_20px_white]' : 'bg-black/50 text-gray-500 border-gray-600 hover:text-white hover:border-white'} ${isLocked ? 'opacity-50 cursor-not-allowed' : ''}`} title={isLocked ? "Bloqueado pelo Mestre" : (isPowerActive ? "Desativar Poder" : "Ativar Poder")} disabled={readOnly && !isGM}>
+                    {isLocked ? <Lock size={24} /> : <Flame size={24} className={isPowerActive ? 'animate-pulse' : ''} />}
+                </button>
+            )}
+        </div>
 
-                    <div className="md:col-span-2 space-y-6">
-                        <div className="space-y-2"><Label className="text-white">Nome</Label><Input value={character.name} onChange={(e) => setCharacter({ ...character, name: e.target.value })} className="bg-[#0f0f0f] border-[#2a2a2a] text-white" placeholder="Nome do Agente" /></div>
-                        
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                                <Label className="text-white">Classe</Label>
-                                <Select value={character.classId} onValueChange={(val) => setCharacter({ ...character, classId: val, trail: '' })}>
-                                    <SelectTrigger className="bg-[#0f0f0f] border-[#2a2a2a] text-white"><SelectValue /></SelectTrigger>
-                                    <SelectContent className="bg-[#1a1a1a] border-[#2a2a2a]">{CLASSES && Object.values(CLASSES)?.map(cls => (<SelectItem key={cls.id} value={cls.id} className="text-white">{cls.name}</SelectItem>))}</SelectContent>
-                                </Select>
-                            </div>
-                            <div className="space-y-2">
-                                <Label className="text-white">Trilha (NEX 10%+)</Label>
-                                <Select value={character.trail} onValueChange={(val) => setCharacter({ ...character, trail: val })} disabled={character.nex < 10}>
-                                    <SelectTrigger className="bg-[#0f0f0f] border-[#2a2a2a] text-white"><SelectValue placeholder={character.nex < 10 ? "Disponível em NEX 10%" : "Selecione..."} /></SelectTrigger>
-                                    <SelectContent className="bg-[#1a1a1a] border-[#2a2a2a]">
-                                        {TRAILS[character.classId]?.map(t => (<SelectItem key={t.toLowerCase()} value={t.toLowerCase()} className="text-white">{t.charAt(0).toUpperCase() + t.slice(1)}</SelectItem>))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                            <div className="space-y-2">
-                                <Label className="text-white">Origem</Label>
-                                <Select value={character.originId} onValueChange={handleOriginChange}>
-                                    <SelectTrigger className="bg-[#0f0f0f] border-[#2a2a2a] text-white"><SelectValue /></SelectTrigger>
-                                    <SelectContent className="bg-[#1a1a1a] border-[#2a2a2a] max-h-80 overflow-auto">{ORIGINS && Object.values(ORIGINS)?.map(origin => (<SelectItem key={origin.id} value={origin.id} className="text-white">{origin.name}</SelectItem>))}</SelectContent>
-                                </Select>
-                            </div>
-                            <div className="space-y-2">
-                                <Label className="text-white">NEX %</Label>
-                                <Select value={character.nex.toString()} onValueChange={handleNexChange}>
-                                    <SelectTrigger className="bg-[#0f0f0f] border-[#2a2a2a] text-white"><SelectValue /></SelectTrigger>
-                                    <SelectContent className="bg-[#1a1a1a] border-[#2a2a2a]">{[5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 99].map(val => (<SelectItem key={val} value={val.toString()} className="text-white">{val}%</SelectItem>))}</SelectContent>
-                                </Select>
-                            </div>
-                        </div>
-
-                        <div className="space-y-3 mt-4">
-                            <div className="bg-[#0f0f0f] border border-[#facc15]/30 rounded p-3 flex items-center justify-between">
-                                <div className="flex items-center gap-2">
-                                    <BadgeCheck className="text-[#facc15] w-5 h-5" />
-                                    <div>
-                                        <p className="text-[10px] text-gray-400 uppercase font-bold">Patente</p>
-                                        <p className="text-white font-bold leading-none">{patentData.name}</p>
-                                    </div>
-                                </div>
-                                <div className="text-right">
-                                    <div className="text-[10px] text-gray-400 flex gap-2">
-                                        <span>CAT I: {patentData.limits.I}</span>
-                                        <span>CAT II: {patentData.limits.II}</span>
-                                        <span>CAT III: {patentData.limits.III}</span>
-                                        <span>CAT IV: {patentData.limits.IV}</span>
-                                    </div>
-                                    <p className="text-[#facc15] text-xs mt-1 font-bold flex items-center justify-end gap-1">
-                                        <CreditCard size={10} /> Crédito: {patentData.credit}
-                                    </p>
-                                </div>
-                            </div>
-
-                            {currentClass && (
-                                <div className="bg-[#0f0f0f] p-3 rounded border border-[#2a2a2a] text-xs text-gray-400">
-                                    <p className="font-bold text-[#3b82f6] mb-1 uppercase">Classe: {currentClass.name}</p>
-                                    <p className="italic mb-2">{currentClass.description}</p>
-                                    <div className="grid grid-cols-3 gap-2 text-center text-[10px]">
-                                        <span className="bg-[#b91c1c]/10 text-[#b91c1c] border border-[#b91c1c]/20 rounded px-1">PV: {currentClass.pvFormula(5, 0)-20}+VIG</span>
-                                        <span className="bg-[#3b82f6]/10 text-[#3b82f6] border border-[#3b82f6]/20 rounded px-1">PE: {currentClass.peFormula(5, 0)-2}+PRE</span>
-                                        <span className="bg-[#facc15]/10 text-[#facc15] border border-[#facc15]/20 rounded px-1">SAN: {currentClass.sanFormula(5)}</span>
-                                    </div>
-                                </div>
-                            )}
-                            {character.trail && (
-                                <div className="bg-[#0f0f0f] p-3 rounded border border-[#2a2a2a] text-xs text-gray-400">
-                                    <p className="font-bold text-[#10b981] mb-1 uppercase">Trilha: {character.trail}</p>
-                                    <p className="italic">{TRAIL_DESCRIPTIONS[character.trail.toLowerCase()] || "Especialista na área."}</p>
-                                </div>
-                            )}
-                            {currentOrigin && (
-                                <div className="bg-[#0f0f0f] p-3 rounded border border-[#2a2a2a] text-xs text-gray-400">
-                                    <p className="text-[#eab308] font-bold mb-1 uppercase">Origem: {currentOrigin.name}</p>
-                                    <p className="italic mb-2">{currentOrigin.description}</p>
-                                    <div className="flex flex-wrap gap-2 mb-2">
-                                        {currentOrigin.bonusSkills?.map(skill => <span key={skill} className="bg-[#2a2a2a] px-1.5 py-0.5 rounded border border-[#333] text-white">{skill}</span>)}
-                                    </div>
-                                    {currentOrigin.powerName && <p><span className="font-bold text-[#a855f7]">{currentOrigin.powerName}:</span> {currentOrigin.powerDescription}</p>}
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </div>
-
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6 border-t border-[#2a2a2a] pt-6">
-                  <Card className="bg-[#0f0f0f] border-[#b91c1c]"><CardContent className="p-4 text-center"><p className="text-sm text-gray-400">PV</p><p className="text-3xl font-bold text-[#b91c1c]">{derivedStats.pv}</p></CardContent></Card>
-                  <Card className="bg-[#0f0f0f] border-[#3b82f6]"><CardContent className="p-4 text-center"><p className="text-sm text-gray-400">PE</p><p className="text-3xl font-bold text-[#3b82f6]">{derivedStats.pe}</p></CardContent></Card>
-                  <Card className="bg-[#0f0f0f] border-[#facc15]"><CardContent className="p-4 text-center"><p className="text-sm text-gray-400">SAN</p><p className="text-3xl font-bold text-[#facc15]">{derivedStats.san}</p></CardContent></Card>
-                  <Card className="bg-[#0f0f0f] border-[#10b981]"><CardContent className="p-4 text-center"><p className="text-sm text-gray-400">Defesa</p><p className="text-3xl font-bold text-[#10b981]">{derivedStats.defense}</p></CardContent></Card>
-                </div>
-              </TabsContent>
-
-              <TabsContent value="attributes" className="mt-6">
-                <div className="space-y-4">
-                  <p className="text-white text-sm">Pontos disponíveis: <span className="text-[#facc15] font-bold text-lg">{availablePoints}</span></p>
-                  {['agi', 'for', 'int', 'pre', 'vig'].map(attr => (
-                    <div key={attr} className="flex items-center justify-between p-4 bg-[#0f0f0f] rounded-lg border border-[#2a2a2a]">
-                      <div><p className="text-white font-bold text-lg">{attr.toUpperCase()}</p></div>
-                      <div className="flex items-center gap-3">
-                        <Button variant="outline" size="sm" onClick={() => handleAttributeChange(attr, character.attributes[attr] - 1)} disabled={character.attributes[attr] <= 0} className="bg-[#1a1a1a] border-[#2a2a2a] text-white hover:bg-[#2a2a2a]">-</Button>
-                        <span className="text-2xl font-bold text-[#b91c1c] w-8 text-center">{character.attributes[attr]}</span>
-                        <Button variant="outline" size="sm" onClick={() => handleAttributeChange(attr, character.attributes[attr] + 1)} disabled={character.attributes[attr] >= 5 || availablePoints <= 0} className="bg-[#1a1a1a] border-[#2a2a2a] text-white hover:bg-[#2a2a2a]">+</Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </TabsContent>
-              
-              <TabsContent value="class_abilities" className="mt-6">
-                  <ClassAbilitiesTab character={character} onUpdate={setCharacter} readOnly={false} />
-              </TabsContent>
-
-              <TabsContent value="skills" className="mt-6">
-                <div className={`mb-4 p-3 border rounded text-sm ${currentSkillsCount > skillLimit ? 'bg-red-900/20 border-red-800' : 'bg-[#0f0f0f] border-[#2a2a2a]'}`}>
-                    <span className={`font-bold ${currentSkillsCount > skillLimit ? 'text-red-400' : 'text-white'}`}>
-                        Perícias Treinadas: {currentSkillsCount} / {skillLimit}
+        <div className={`relative z-10 w-24 h-24 md:w-32 md:h-32 rounded-full border-4 border-white/20 shadow-2xl overflow-hidden bg-[#0a0a0a] ${isPowerActive ? 'animate-pulse' : ''}`}>
+            {currentImage ? <img src={currentImage} alt={character.name} className="w-full h-full object-cover animate-breath" style={{ objectPosition: `${character.avatarPositionX || 50}% ${character.avatarPositionY || 20}%`, transform: `scale(${character.avatarScale || 1})` }} /> : <div className="w-full h-full flex items-center justify-center text-gray-600 text-2xl font-serif">{character.name?.charAt(0).toUpperCase()}</div>}
+        </div>
+        
+        <div className="relative z-10 text-center">
+            <h2 className="text-3xl md:text-4xl font-bold text-white" style={{ fontFamily: 'EB Garamond, serif', textShadow: '0 2px 10px black' }}>{character.name}</h2>
+            {isPowerActive && <p className={`text-sm font-bold uppercase tracking-widest mt-1 drop-shadow-md ${textVfxClass}`}>⚡ {character.specialPower.name} ⚡</p>}
+            
+            <div className="flex gap-2 text-xs uppercase tracking-wider text-gray-400 justify-center mt-2 items-center flex-wrap">
+                {isMonster ? <span className="px-2 py-1 bg-red-900/50 text-red-200 rounded border border-red-900">AMEAÇA VD {character.nex}</span> : 
+                <>
+                    <span className="px-2 py-1 bg-[#0a0a0a]/80 rounded border border-[#333]">{character.classId}</span>
+                    <span className="px-2 py-1 bg-[#0a0a0a]/80 rounded border border-[#333] text-[#b91c1c] font-bold">NEX {character.nex}%</span>
+                    
+                    <span className="px-2 py-1 bg-[#0a0a0a]/80 rounded border border-[#333] text-[#facc15] font-bold flex items-center gap-1" title="Patente Atual">
+                        <BadgeCheck size={12} /> {patentData.name}
                     </span>
-                    <span className="text-gray-500 text-xs ml-2">(Classe + INT + Origem)</span>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {Object.values(SKILLS).map(skill => {
-                    const degree = character.trainedSkills[skill.id]; 
-                    const result = calculateSkillModifier(skill.id, character.attributes, character.trainedSkills);
-                    return (
-                      <Card 
-                          key={skill.id} 
-                          className={`cursor-pointer transition-all border touch-manipulation ${getSkillColor(degree)}`} 
-                          onClick={() => handleSkillToggle(skill.id)}
-                      >
-                        <CardContent className="p-4 flex flex-col gap-2">
-                          <div className="flex justify-between items-center">
-                            <div>
-                                <p className="text-white font-semibold">{skill.name}</p>
-                                <p className="text-xs text-gray-400">
-                                {skill.attribute.toUpperCase()} {degree && <span className="ml-2 text-[#facc15] font-bold uppercase">[{degree}]</span>}
-                                </p>
-                            </div>
-                            <div className="text-right"><p className="text-lg font-bold text-[#facc15]">+{result.bonus}</p><p className="text-xs text-gray-500">{result.dice}d20</p></div>
-                          </div>
-                          <div className="border-t border-white/10 pt-2 mt-1"><p className="text-xs text-gray-500 italic">{skill.description}</p></div>
-                        </CardContent>
-                      </Card>
-                    );
-                  })}
-                </div>
-              </TabsContent>
-
-              <TabsContent value="powers" className="mt-6">
-                  {/* CONTEÚDO LIMPO: Apenas o componente PowersTab que já tem o contador */}
-                  <PowersTab character={character} onUpdate={setCharacter} readOnly={false} />
-              </TabsContent>
-
-              <TabsContent value="inventory" className="mt-6"><InventoryTab character={character} onUpdate={setCharacter} readOnly={false} /></TabsContent>
-              
-              <TabsContent value="rituals" className="mt-6">
-                  {character.classId === 'ocultista' && (
-                    <div className={`mb-4 p-3 border rounded text-sm ${character.rituals.length > ritualLimit ? 'bg-red-900/20 border-red-800' : 'bg-[#0f0f0f] border-[#2a2a2a]'}`}>
-                        <span className={`font-bold ${character.rituals.length > ritualLimit ? 'text-red-400' : 'text-white'}`}>
-                            Rituais Conhecidos: {character.rituals.length} / {ritualLimit}
-                        </span>
-                        <span className="text-gray-500 text-xs ml-2">(Considerando NEX, Classe e Trilha)</span>
-                    </div>
-                  )}
-                  <RitualsTab character={character} onUpdate={setCharacter} readOnly={false} />
-              </TabsContent>
-            </Tabs>
-
-            <div className="mt-8 flex justify-end gap-4">
-              <Button variant="outline" onClick={() => navigate('/')} className="bg-[#0f0f0f] border-[#2a2a2a] text-white hover:bg-[#1a1a1a]">Cancelar</Button>
-              <Button onClick={handleSave} className="bg-[#b91c1c] hover:bg-[#991b1b] text-white">Salvar Ficha</Button>
+                    
+                    {character.nex >= 50 && !character.affinity && !readOnly && (
+                        <button onClick={() => setShowAffinityModal(true)} className="px-2 py-1 bg-[#facc15] text-black font-bold rounded border border-white animate-affinity hover:scale-105 transition-transform cursor-pointer">
+                            DESPERTAR AFINIDADE
+                        </button>
+                    )}
+                    {character.affinity && (
+                        <div className="w-8 h-8 rounded-full border border-white/30 bg-black/50 flex items-center justify-center p-1" title={`Afinidade: ${character.affinity}`}>
+                            <img src={ASSETS.LOGO[character.affinity.toUpperCase()]} alt={character.affinity} className="w-full h-full object-contain drop-shadow-[0_0_5px_white]" />
+                        </div>
+                    )}
+                </>}
             </div>
-          </CardContent>
-        </Card>
+        </div>
       </div>
 
-      {/* MODAL DE LEVEL UP */}
-      <LevelUpModal 
-        isOpen={showLevelUp} 
-        onClose={() => setShowLevelUp(false)} 
-        character={character}
-        onUpdate={(updatedChar) => setCharacter(updatedChar)}
-      />
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <StatControl label="Pontos de Vida" value={currentStats.pv} max={derivedStats.pv} onChange={(v) => handleStatChange('pv', v)} color="red" />
+        {!isMonster && <StatControl label="Pontos de Esforço" value={currentStats.pe} max={derivedStats.pe} onChange={(v) => handleStatChange('pe', v)} color="yellow" />}
+        {!isMonster && <StatControl label="Sanidade" value={currentStats.san} max={derivedStats.san} onChange={(v) => handleStatChange('san', v)} color="blue" />}
+      </div>
+
+      <div className="grid grid-cols-3 gap-3">
+        <Card className="bg-[#0f0f0f] border-[#10b981]/50 flex flex-col items-center justify-center p-2 col-span-1"><Shield className="text-[#10b981] mb-1 h-5 w-5" /><span className="text-2xl font-bold text-white">{derivedStats.defense}</span><span className="text-[10px] text-gray-500 uppercase">Defesa</span></Card>
+        <div className="col-span-2"><ConditionBadges character={character} onUpdate={handleConditionsUpdate} readOnly={readOnly && !isGM} /></div>
+      </div>
+
+      <Tabs>
+        <TabList>
+          <TabTrigger id="geral" active={activeTab} onClick={setActiveTab} icon={Brain} label="Geral" />
+          {!isMonster && <TabTrigger id="classe" active={activeTab} onClick={setActiveTab} icon={Star} label="Classe" />}
+          <TabTrigger id="armas" active={activeTab} onClick={setActiveTab} icon={Sword} label={isMonster ? "Ataques" : "Armas"} />
+          {!isMonster && <TabTrigger id="poderes" active={activeTab} onClick={setActiveTab} icon={Zap} label="Poderes" />}
+          {!isMonster && <TabTrigger id="protecao" active={activeTab} onClick={setActiveTab} icon={Shield} label="Proteção" />}
+          {!isMonster && <TabTrigger id="rituais" active={activeTab} onClick={setActiveTab} icon={Book} label="Rituais" />}
+          {!isMonster && <TabTrigger id="inv" active={activeTab} onClick={setActiveTab} icon={Backpack} label="Inventário" />}
+        </TabList>
+
+        <div className={`bg-[#1a1a1a] p-4 rounded-b-lg border border-[#2a2a2a] min-h-[300px] transition-all duration-500 ${isPowerActive ? vfxClass.replace('bg-','border-opacity-50 border-') : ''}`}>
+          
+          {activeTab === 'geral' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-5 gap-2">
+                {['agi', 'for', 'int', 'pre', 'vig'].map(attr => {
+                   const hasBonus = isPowerActive && character.specialPower.bonuses && character.specialPower.bonuses[attr] > 0;
+                   const val = derivedStats.finalAttributes ? derivedStats.finalAttributes[attr] : character.attributes[attr];
+                   return (
+                    <button key={attr} onClick={() => rollDice(attr.toUpperCase(), val, 0, attr)} className={`flex flex-col items-center p-2 bg-[#0f0f0f] border rounded transition-all active:scale-95 ${hasBonus ? 'border-white bg-white/10 shadow-[0_0_15px_white] scale-105' : 'border-[#333] hover:border-white'}`}>
+                        <span className="text-[10px] text-gray-500 uppercase mb-1">{attr.toUpperCase()}</span>
+                        <span className={`text-xl font-bold ${hasBonus ? 'text-[#facc15]' : 'text-gray-200'}`}>{val}</span>
+                    </button>
+                   );
+                })}
+              </div>
+              {isMonster ? (<div className="p-4 bg-[#0f0f0f] rounded border border-[#333] text-gray-300 italic">{character.description}</div>) : (
+                <>
+                  <div className="mb-2 p-2 bg-[#0f0f0f] border border-[#2a2a2a] rounded text-xs text-gray-400 text-center">Perícias: <span className="text-white font-bold">{currentSkillsCount}</span> / {getSkillLimit()}</div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">{Object.values(SKILLS).map(skill => {
+                        const result = calculateSkillModifier(skill.id, derivedStats.finalAttributes, character.trainedSkills, character.powers, character.buffs, character.conditions, character.inventory);
+                        return (<button key={skill.id} onClick={() => rollDice(skill.name, result.dice, result.bonus, skill.attribute)} className="flex justify-between items-center p-3 border border-[#2a2a2a] bg-[#0f0f0f] rounded hover:bg-[#1a1a1a] transition-colors group"><div className="flex flex-col items-start"><span className="text-gray-300 group-hover:text-white font-medium">{skill.name}</span><div className="flex gap-2 mt-0.5"><span className="text-[10px] text-gray-600 uppercase tracking-wider">{skill.attribute}</span>{result.degree && (<span className={`text-[9px] uppercase px-1.5 rounded border ${getSkillBadgeColor(result.degree)}`}>{result.degree}</span>)}</div></div><div className="text-right"><span className={`text-lg font-bold ${result.bonus > 0 ? 'text-[#facc15]' : 'text-gray-600'}`}>{result.bonus > 0 ? `+${result.bonus}` : '+0'}</span></div></button>);
+                    })}</div>
+                </>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'classe' && !isMonster && (
+              <ClassAbilitiesTab character={character} onUpdate={handleFullUpdate} readOnly={readOnly && !isGM} />
+          )}
+
+          {activeTab === 'armas' && (
+            <div className="space-y-3">
+              {weapons.map((item, idx) => (
+                <div key={idx} className="bg-[#0f0f0f] p-3 rounded border-l-4 border-l-[#b91c1c] border-y border-r border-[#2a2a2a] flex justify-between items-center">
+                  <div>
+                      <h4 className="font-bold text-white">{item.name}</h4>
+                      <div className="flex gap-3 text-xs text-gray-400 mt-1">
+                          <span>{item.type === 'Ataque' ? 'Ataque Natural' : `Cat. ${item.category}`}</span>
+                      </div>
+                  </div>
+                  <button 
+                    onClick={() => handleWeaponAttack(item)} 
+                    className="flex flex-col items-end bg-[#b91c1c]/10 hover:bg-[#b91c1c]/30 border border-[#b91c1c]/50 px-3 py-1 rounded transition-colors group"
+                  >
+                    <span className="flex items-center gap-1 text-[#facc15] font-bold text-sm">
+                        <Crosshair size={14} /> ATACAR
+                    </span>
+                    <span className="text-[10px] text-gray-400 group-hover:text-white">
+                        {item.damage} {item.critical && `(${item.critical})`}
+                    </span>
+                  </button>
+                </div>
+              ))}
+              {weapons.length === 0 && <p className="text-center text-gray-500 italic py-4">Nenhuma arma equipada.</p>}
+            </div>
+          )}
+
+          {activeTab === 'poderes' && !isMonster && (
+            <PowersTab character={character} onUpdate={handleFullUpdate} readOnly={readOnly && !isGM} />
+          )}
+
+          {activeTab === 'protecao' && (
+              <div className="space-y-4">
+                  <div className="bg-[#0f0f0f] p-3 rounded border border-[#2a2a2a]">
+                      <h4 className="text-xs font-bold text-gray-400 uppercase mb-2 flex items-center gap-2">
+                          <Shield size={12} /> Resistências a Dano (RD)
+                      </h4>
+                      <div className="flex flex-wrap gap-2">
+                          {Object.entries(currentRD).map(([type, val]) => {
+                              if (val <= 0) return null;
+                              return (
+                                  <span key={type} className="text-xs bg-[#2a2a2a] px-2 py-1 rounded border border-[#333] text-gray-200">
+                                      {type}: <span className="font-bold text-white">{val}</span>
+                                  </span>
+                              );
+                          })}
+                          {Object.values(currentRD).every(v => v === 0) && <span className="text-xs text-gray-600 italic">Nenhuma resistência ativa.</span>}
+                      </div>
+                  </div>
+
+                  <div className="space-y-3">
+                      {armors.map((item, idx) => (
+                          <div key={idx} className={`bg-[#0f0f0f] p-3 rounded border-l-4 ${item.isEquipped ? 'border-l-green-500 bg-green-900/10' : 'border-l-[#10b981]'} border-y border-r border-[#2a2a2a] flex justify-between items-center`}>
+                              <div>
+                                  <h4 className="font-bold text-white flex gap-2 items-center">
+                                      {item.name} {item.isEquipped && <span className="text-[10px] bg-green-900 text-green-200 px-1 rounded">Equipado</span>}
+                                  </h4>
+                                  <div className="flex gap-3 text-xs text-gray-400 mt-1">{item.description && <span>{item.description}</span>}</div>
+                              </div>
+                              <div className="text-right">
+                                  <span className="block text-lg font-bold text-[#10b981]">{item.defense || '+0'}</span>
+                                  <span className="text-[10px] uppercase text-gray-500">Defesa</span>
+                              </div>
+                          </div>
+                      ))}
+                  </div>
+              </div>
+          )}
+          
+          {activeTab === 'rituais' && (
+             <>
+                {character.classId === 'ocultista' && <div className="mb-2 text-xs text-right text-gray-400">Limite de Rituais: <span className="text-white font-bold">{ritualLimit}</span></div>}
+                <RitualsTab character={character} onUpdate={handleFullUpdate} readOnly={readOnly && !isGM} />
+             </>
+          )}
+          
+          {activeTab === 'inv' && (<InventoryTab character={character} onUpdate={handleConditionsUpdate} readOnly={readOnly && !isGM} />)}
+        </div>
+      </Tabs>
+
+      <BuffManager isOpen={showBuffManager} onClose={() => setShowBuffManager(false)} buffs={character.buffs || []} onUpdate={handleUpdateBuffs} />
+      
+      <LevelUpModal isOpen={showLevelUp} onClose={() => setShowLevelUp(false)} character={character} onUpdate={handleFullUpdate} />
+
+      <Dialog open={showImageAdjust} onOpenChange={setShowImageAdjust}>
+        <DialogContent className="bg-[#1a1a1a] border-[#2a2a2a] max-w-sm">
+            <DialogHeader><DialogTitle className="text-white">Ajustar Enquadramento</DialogTitle></DialogHeader>
+            <div className="space-y-4 py-2">
+                <div><div className="flex justify-between text-xs text-gray-400 mb-1"><span className="flex items-center gap-1"><MoveHorizontal size={12}/> Posição X</span><span>{character.avatarPositionX || 50}%</span></div>
+                <input type="range" min="0" max="100" value={character.avatarPositionX || 50} onChange={(e) => setCharacter({...character, avatarPositionX: Number(e.target.value)})} className="w-full h-1 bg-[#333] rounded-lg appearance-none cursor-pointer accent-[#b91c1c]" /></div>
+                <div><div className="flex justify-between text-xs text-gray-400 mb-1"><span className="flex items-center gap-1"><MoveVertical size={12}/> Posição Y</span><span>{character.avatarPositionY || 20}%</span></div>
+                <input type="range" min="0" max="100" value={character.avatarPositionY || 20} onChange={(e) => setCharacter({...character, avatarPositionY: Number(e.target.value)})} className="w-full h-1 bg-[#333] rounded-lg appearance-none cursor-pointer accent-[#b91c1c]" /></div>
+                <div><div className="flex justify-between text-xs text-gray-400 mb-1"><span className="flex items-center gap-1"><ZoomIn size={12}/> Zoom</span><span>{character.avatarScale || 1}x</span></div>
+                <input type="range" min="1" max="3" step="0.1" value={character.avatarScale || 1} onChange={(e) => setCharacter({...character, avatarScale: Number(e.target.value)})} className="w-full h-1 bg-[#333] rounded-lg appearance-none cursor-pointer accent-[#b91c1c]" /></div>
+                <Button onClick={saveImageAdjust} className="w-full bg-[#b91c1c] text-white mt-2">Salvar Ajuste</Button>
+            </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showAffinityModal} onOpenChange={setShowAffinityModal}>
+          <DialogContent className="bg-[#1a1a1a] border-[#2a2a2a] max-w-sm">
+              <DialogHeader><DialogTitle className="text-white text-center">Despertar Afinidade</DialogTitle></DialogHeader>
+              <div className="grid grid-cols-2 gap-3 mt-2">
+                  {['Sangue', 'Morte', 'Conhecimento', 'Energia'].map(element => (
+                      <button key={element} onClick={() => handleSelectAffinity(element)} className="flex flex-col items-center justify-center p-3 rounded bg-[#0f0f0f] border border-[#333] hover:border-white transition-all group">
+                          <img src={ASSETS.LOGO[element.toUpperCase()]} alt={element} className="w-10 h-10 mb-2 object-contain group-hover:scale-110 transition-transform" />
+                          <span className="text-xs text-white uppercase font-bold">{element}</span>
+                      </button>
+                  ))}
+              </div>
+          </DialogContent>
+      </Dialog>
+
     </div>
   );
 };
 
-export default CreateCharacter;
+export default CharacterSheet;
