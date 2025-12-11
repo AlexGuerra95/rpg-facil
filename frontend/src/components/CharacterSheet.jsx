@@ -5,7 +5,7 @@ import { Card } from './ui/card';
 import { StatControl } from './StatControl'; 
 import { 
   Heart, Zap, Brain, Shield, Sword, Book, Backpack, Flame, Lock, Syringe, 
-  Crosshair, Star, PlusCircle, Camera, MoveVertical, MoveHorizontal, ZoomIn, BadgeCheck // Adicionado BadgeCheck
+  Crosshair, Star, PlusCircle, Camera, MoveVertical, MoveHorizontal, ZoomIn, BadgeCheck 
 } from 'lucide-react';
 import { 
   calculateDerivedStats, 
@@ -15,8 +15,8 @@ import {
   getPowerLimit, 
   getConditionDicePenalty,
   calculateTotalRD,
-  getPatentData, // Importando a função atualizada
-  PATENTS_DATA   // Importando a constante de patentes
+  getPatentData, 
+  PATENTS_DATA
 } from '../utils/calculations';
 import { SKILLS } from '../data/skills'; 
 import { POWER_SOUNDS } from '../data/powerSounds';
@@ -34,7 +34,6 @@ import ClassAbilitiesTab from './ClassAbilitiesTab';
 import BuffManager from './BuffManager';
 import LevelUpModal from './LevelUpModal';
 
-// --- EFEITOS VISUAIS (VFX) ---
 const VFX_STYLES = `
   @keyframes subtle-breath { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
   .animate-breath { animation: subtle-breath 4s ease-in-out infinite; will-change: transform; }
@@ -90,10 +89,9 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
             avatarScale: rawData.avatarScale || 1,
             profilePictureTransform: rawData.profilePictureTransform || '',
             affinity: rawData.affinity || null,
-            patent: rawData.patent || null // Novo campo para Patente Manual
+            patent: rawData.patent || null 
         };
         
-        // Detecta Level Up
         if (prevNex !== null && data.nex > prevNex) {
             setShowLevelUp(true);
         }
@@ -111,7 +109,6 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
     return unsubscribe;
   }, [characterId, initialData]);
 
-  // EFEITO DE SOM E VFX
   useEffect(() => {
     const isActive = character?.specialPower?.isActive;
     const element = character?.specialPower?.element;
@@ -147,10 +144,8 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
       } catch (e) { toast.error("Erro"); }
   };
 
-  // --- NOVA FUNÇÃO PARA ALTERAR PATENTE ---
   const handleUpdatePatent = async (newPatent) => {
       if (!characterId) return;
-      // Se valor for vazio, salva null (volta pro automático)
       const val = newPatent === "" ? null : newPatent;
       try {
           await updateDoc(doc(db, 'characters', characterId), { patent: val });
@@ -226,7 +221,6 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
       } catch(e) { toast.error("Erro ao salvar afinidade"); }
   };
 
-  // AUTOMAÇÃO DE ATAQUE
   const handleWeaponAttack = (weapon) => {
       const isRanged = weapon.type === 'weapon' && (weapon.range && weapon.range !== 'Curto');
       const isFirearm = weapon.damageType === 'Balístico' || isRanged;
@@ -236,7 +230,16 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
       const skillId = skillObj ? skillObj.id : skillName;
       const skillAttr = SKILL_MAPPING[skillId] || (isFirearm ? 'agi' : 'for');
       
-      const result = calculateSkillModifier(skillId, derivedStats.finalAttributes, character.trainedSkills, character.powers, character.buffs, character.conditions);
+      // Passando inventory para calcular bônus de itens (se tiver)
+      const result = calculateSkillModifier(
+          skillId, 
+          derivedStats.finalAttributes, 
+          character.trainedSkills, 
+          character.powers, 
+          character.buffs, 
+          character.conditions,
+          character.inventory // NOVO: Passando inventário
+      );
       
       let penalty = getConditionDicePenalty ? getConditionDicePenalty(skillAttr, character.conditions) : 0;
       if (derivedStats.isOverloaded && ['for', 'agi', 'vig'].includes(skillAttr)) {
@@ -256,7 +259,16 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
           d20Result = Math.max(...rolls);
       }
 
-      const totalHit = d20Result + result.bonus;
+      // --- CORREÇÃO: BÔNUS DE MODIFICAÇÕES NA ARMA ---
+      let weaponBonus = 0;
+      const weaponNameLower = weapon.name.toLowerCase();
+      // Certeira ou Alongada = +2 no teste de ataque
+      if (weaponNameLower.includes('certeira') || weaponNameLower.includes('alongada')) weaponBonus += 2;
+      // Se a arma tiver mods salvos no array (futuro)
+      if (weapon.mods && (weapon.mods.includes('mod_certeira') || weapon.mods.includes('mod_alongada'))) weaponBonus += 2;
+
+      const totalHit = d20Result + result.bonus + weaponBonus;
+
       let critRange = 20;
       let critMult = 2;
       if (weapon.critical) {
@@ -270,8 +282,11 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
       const isCrit = d20Result >= critRange;
       
       const hitMsg = `🎲 **${character.name}** atacou com **${weapon.name}**!\n` +
-                      `Teste (${skillName}): [${rolls.join(', ')}]${penaltyMsg} + ${result.bonus} = **${totalHit}**` +
+                      `Teste (${skillName}): [${rolls.join(', ')}]${penaltyMsg} + ${result.bonus}` + 
+                      (weaponBonus > 0 ? ` + ${weaponBonus} (Arma)` : '') + 
+                      ` = **${totalHit}**` +
                       (isCrit ? ` 💥 **CRÍTICO!**` : ``);
+      
       const damageMsg = `\n🗡️ Dano Base: **${weapon.damage}**` + (isCrit ? ` (Crítico: ${critMult}x)` : ``) + `\nTipo: ${weapon.damageType || 'Físico'}`;
 
       sendChatMessage(hitMsg + damageMsg);
@@ -315,8 +330,9 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
   
   const currentRD = calculateTotalRD ? calculateTotalRD(character) : {};
 
-  // AGORA USA A PATENTE MANUAL SE EXISTIR
-const patentData = getPatentData ? getPatentData(character) : { name: 'Recruta', credit: 'Baixo', limits: {} };  const rollDice = (label, attributeValue, bonus = 0, attributeName = null) => {
+  const patentData = getPatentData ? getPatentData(character) : { name: 'Recruta', credit: 'Baixo', limits: {} };
+
+  const rollDice = (label, attributeValue, bonus = 0, attributeName = null) => {
     const attr = attributeName || label.toLowerCase();
     let penalty = getConditionDicePenalty ? getConditionDicePenalty(attr, character.conditions) : 0;
     if (derivedStats.isOverloaded && ['for', 'agi', 'vig'].includes(attr)) penalty += 2;
@@ -374,8 +390,6 @@ const patentData = getPatentData ? getPatentData(character) : { name: 'Recruta',
               <div className="flex items-center gap-2 text-red-200 text-xs font-bold uppercase tracking-wider border-b border-red-900/30 pb-1">
                   <Syringe size={14} /> Painel do Mestre (Buff/Nerf)
               </div>
-              
-              {/* --- NOVO CONTROLE DE PATENTE --- */}
               <div className="flex items-center justify-between bg-red-900/20 p-2 rounded border border-red-900/30 mb-2">
                   <div className="flex items-center gap-2 text-red-200">
                       <BadgeCheck size={16} />
@@ -392,7 +406,7 @@ const patentData = getPatentData ? getPatentData(character) : { name: 'Recruta',
                       ))}
                   </select>
               </div>
-
+              
               <div className="grid grid-cols-3 gap-4">
                   <div className="flex gap-1 items-center"><span className="text-xs text-red-400 font-mono w-6">PV</span><button onClick={() => handleGMBoost('pv', 5)} className="bg-red-900/50 hover:bg-red-800 px-2 rounded text-xs text-white">+5</button><button onClick={() => handleGMBoost('pv', 10)} className="bg-red-900/50 hover:bg-red-800 px-2 rounded text-xs text-white">+10</button></div>
                   <div className="flex gap-1 items-center"><span className="text-xs text-yellow-400 font-mono w-6">PE</span><button onClick={() => handleGMBoost('pe', 2)} className="bg-yellow-900/50 hover:bg-yellow-800 px-2 rounded text-xs text-white">+2</button><button onClick={() => handleGMBoost('pe', 5)} className="bg-yellow-900/50 hover:bg-yellow-800 px-2 rounded text-xs text-white">+5</button></div>
@@ -436,12 +450,10 @@ const patentData = getPatentData ? getPatentData(character) : { name: 'Recruta',
                     <span className="px-2 py-1 bg-[#0a0a0a]/80 rounded border border-[#333]">{character.classId}</span>
                     <span className="px-2 py-1 bg-[#0a0a0a]/80 rounded border border-[#333] text-[#b91c1c] font-bold">NEX {character.nex}%</span>
                     
-                    {/* EXIBE PATENTE (Automática ou Manual) */}
                     <span className="px-2 py-1 bg-[#0a0a0a]/80 rounded border border-[#333] text-[#facc15] font-bold flex items-center gap-1" title="Patente Atual">
                         <BadgeCheck size={12} /> {patentData.name}
                     </span>
                     
-                    {/* BOTÃO DE AFINIDADE (NEX 50%) */}
                     {character.nex >= 50 && !character.affinity && !readOnly && (
                         <button onClick={() => setShowAffinityModal(true)} className="px-2 py-1 bg-[#facc15] text-black font-bold rounded border border-white animate-affinity hover:scale-105 transition-transform cursor-pointer">
                             DESPERTAR AFINIDADE
@@ -499,7 +511,7 @@ const patentData = getPatentData ? getPatentData(character) : { name: 'Recruta',
                 <>
                   <div className="mb-2 p-2 bg-[#0f0f0f] border border-[#2a2a2a] rounded text-xs text-gray-400 text-center">Perícias: <span className="text-white font-bold">{currentSkillsCount}</span> / {getSkillLimit()}</div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2">{Object.values(SKILLS).map(skill => {
-                        const result = calculateSkillModifier(skill.id, derivedStats.finalAttributes, character.trainedSkills, character.powers, character.buffs, character.conditions);
+                        const result = calculateSkillModifier(skill.id, derivedStats.finalAttributes, character.trainedSkills, character.powers, character.buffs, character.conditions, character.inventory);
                         return (<button key={skill.id} onClick={() => rollDice(skill.name, result.dice, result.bonus, skill.attribute)} className="flex justify-between items-center p-3 border border-[#2a2a2a] bg-[#0f0f0f] rounded hover:bg-[#1a1a1a] transition-colors group"><div className="flex flex-col items-start"><span className="text-gray-300 group-hover:text-white font-medium">{skill.name}</span><div className="flex gap-2 mt-0.5"><span className="text-[10px] text-gray-600 uppercase tracking-wider">{skill.attribute}</span>{result.degree && (<span className={`text-[9px] uppercase px-1.5 rounded border ${getSkillBadgeColor(result.degree)}`}>{result.degree}</span>)}</div></div><div className="text-right"><span className={`text-lg font-bold ${result.bonus > 0 ? 'text-[#facc15]' : 'text-gray-600'}`}>{result.bonus > 0 ? `+${result.bonus}` : '+0'}</span></div></button>);
                     })}</div>
                 </>
