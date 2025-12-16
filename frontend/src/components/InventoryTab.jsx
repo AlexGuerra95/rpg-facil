@@ -64,26 +64,32 @@ const InventoryTab = ({ character, onUpdate, readOnly = false }) => {
     let newItem = null;
 
     if (selectedItemId) {
-      // ADICIONAR ITEM DO LIVRO
+      // ADICIONAR ITEM DO LIVRO (CLONE REAL)
       const item = ITEMS.find(i => i.id === selectedItemId);
       if (!item) return;
-      newItem = { ...item, id: `${item.id}-${Date.now()}`, mods: [], isEquipped: false };
+      
+      // CRUCIAL: Criamos um novo array de mods vazio para que ele não aponte para a referência original
+      newItem = { 
+          ...item, 
+          id: `${item.id}-${Date.now()}`, 
+          mods: [], // Nova lista vazia
+          isEquipped: false 
+      };
     } else if (customItemName.trim()) {
-      // ADICIONAR ITEM CUSTOMIZADO (COM TIPOS)
+      // ADICIONAR ITEM CUSTOMIZADO
       const categorySpaces = { '0': 0, 'I': 1, 'II': 2, 'III': 3, 'IV': 4 };
       
       newItem = {
           id: `custom-${Date.now()}`,
           name: customItemName,
           category: customItemCategory,
-          type: customItemType, // Agora salva o tipo correto!
+          type: customItemType,
           slots: categorySpaces[customItemCategory] || 1,
           image: null,
-          mods: [],
+          mods: [], // Nova lista vazia
           isEquipped: false
       };
 
-      // Adiciona stats se for arma
       if (customItemType === 'weapon') {
           newItem.damage = customStats.damage;
           newItem.critical = customStats.critical;
@@ -91,7 +97,6 @@ const InventoryTab = ({ character, onUpdate, readOnly = false }) => {
           newItem.range = customStats.range;
       }
 
-      // Adiciona stats se for proteção
       if (customItemType === 'armor') {
           newItem.defense = customStats.defense;
       }
@@ -125,7 +130,7 @@ const InventoryTab = ({ character, onUpdate, readOnly = false }) => {
     setSelectedItemId(''); 
     setCustomItemName(''); 
     setShowAddItem(false);
-    setCustomItemType('equipment'); // Reseta para item comum
+    setCustomItemType('equipment'); 
     toast.success('Item adicionado');
   };
 
@@ -149,7 +154,8 @@ const InventoryTab = ({ character, onUpdate, readOnly = false }) => {
   };
 
   const openModModal = (item) => {
-      setItemToModify(item);
+      // Passamos uma cópia segura para o modal
+      setItemToModify({ ...item, mods: [...(item.mods || [])] });
       setShowModModal(true);
   };
 
@@ -157,7 +163,8 @@ const InventoryTab = ({ character, onUpdate, readOnly = false }) => {
       const originalInventory = character.inventory || [];
       const newInventory = originalInventory.map(item => {
           if (item.id === itemId) {
-              return { ...item, mods: newMods };
+              // Aqui garantimos que o item receba uma NOVA lista de mods, sem afetar outros itens
+              return { ...item, mods: [...newMods] };
           }
           return item;
       });
@@ -172,7 +179,13 @@ const InventoryTab = ({ character, onUpdate, readOnly = false }) => {
       const targetPlayer = roomPlayers.find(p => p.uid === transferTargetId);
       if (!targetPlayer || !targetPlayer.characterId) { toast.error("Jogador sem ficha."); return; }
       try {
-          const itemToSend = { ...itemToTransfer, id: `${itemToTransfer.id.split('-')[0]}-${Date.now()}-transf`, isEquipped: false };
+          // Clone real ao transferir também
+          const itemToSend = { 
+              ...itemToTransfer, 
+              id: `${itemToTransfer.id.split('-')[0]}-${Date.now()}-transf`, 
+              mods: [...(itemToTransfer.mods || [])], // Copia profunda dos mods
+              isEquipped: false 
+          };
           const targetRef = doc(db, 'characters', targetPlayer.characterId);
           await updateDoc(targetRef, { inventory: arrayUnion(itemToSend) });
           onUpdate({ ...character, inventory: inventory.filter(item => item.id !== itemToTransfer.id) });
