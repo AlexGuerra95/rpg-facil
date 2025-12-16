@@ -108,6 +108,10 @@ const CreateCharacter = () => {
   
   const ritualLimit = getRitualLimit ? getRitualLimit(character) : 0;
   
+  // --- RESTAURAÇÃO: Contador de Poderes ---
+  const maxPowers = Math.floor((character.nex || 5) / 15);
+  const currentPowerCount = (character.powers || []).length;
+
   // --- LÓGICA DE CLIQUE NA PERÍCIA (CORRIGIDA PARA FORÇAR ATUALIZAÇÃO) ---
   const handleSkillToggle = (skillId) => {
     const currentDegree = character.trainedSkills[skillId];
@@ -536,6 +540,13 @@ const CreateCharacter = () => {
               </TabsContent>
               
               <TabsContent value="class_abilities" className="mt-6">
+                  {/* --- CONTADOR RESTAURADO PARA HABILIDADES --- */}
+                  <div className="flex items-center justify-between bg-[#0f0f0f] p-3 rounded border border-[#333] mb-4">
+                      <span className="text-sm text-gray-400 font-bold">Poderes Escolhidos (Limite: NEX/15)</span>
+                      <span className={`font-bold text-lg ${currentPowerCount > maxPowers ? 'text-red-500 animate-pulse' : 'text-[#facc15]'}`}>
+                          {currentPowerCount} / {maxPowers}
+                      </span>
+                  </div>
                   <ClassAbilitiesTab character={character} onUpdate={setCharacter} readOnly={false} />
               </TabsContent>
 
@@ -575,7 +586,13 @@ const CreateCharacter = () => {
               </TabsContent>
 
               <TabsContent value="powers" className="mt-6">
-                  {/* CONTEÚDO LIMPO: Apenas o componente PowersTab que já tem o contador */}
+                  {/* --- CONTADOR RESTAURADO PARA PODERES --- */}
+                  <div className="flex items-center justify-between bg-[#0f0f0f] p-3 rounded border border-[#333] mb-4">
+                      <span className="text-sm text-gray-400 font-bold">Poderes Escolhidos (Limite: NEX/15)</span>
+                      <span className={`font-bold text-lg ${currentPowerCount > maxPowers ? 'text-red-500 animate-pulse' : 'text-[#facc15]'}`}>
+                          {currentPowerCount} / {maxPowers}
+                      </span>
+                  </div>
                   <PowersTab character={character} onUpdate={setCharacter} readOnly={false} />
               </TabsContent>
 
@@ -602,7 +619,6 @@ const CreateCharacter = () => {
         </Card>
       </div>
 
-      {/* MODAL DE LEVEL UP */}
       <LevelUpModal 
         isOpen={showLevelUp} 
         onClose={() => setShowLevelUp(false)} 
