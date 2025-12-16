@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useGame } from '../contexts/GameContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Button } from '../components/ui/button';
@@ -206,7 +206,8 @@ const HandoutReceiver = ({ roomId, isHost, myUid, myCharacterId }) => {
     <div className="fixed inset-0 z-[100] bg-black/90 flex flex-col items-center justify-center p-4 animate-in fade-in duration-300">
         <div className="max-w-4xl w-full bg-[#1a1a1a] border border-[#2a2a2a] p-2 rounded-lg shadow-2xl flex flex-col items-center">
             <h3 className="text-white text-center mb-2 text-xl font-bold font-serif">{handout.title}</h3>
-            <img src={handout.url} alt="Handout" className="w-full h-auto max-h-[75vh] object-contain bg-black/50 rounded"/>
+            {/* CORREÇÃO AQUI: Removido bg-black/50, agora é transparente */}
+            <img src={handout.url} alt="Handout" className="w-full h-auto max-h-[75vh] object-contain rounded"/>
             <div className="mt-4 flex justify-center gap-4 w-full">
                 {!isHost && <Button onClick={saveClue} className="bg-[#facc15] text-black font-bold hover:bg-[#eab308]"><Search className="w-4 h-4 mr-2" /> Salvar no Mural</Button>}
                 <Button variant="outline" onClick={() => setHandout(null)} className="text-white border-white hover:bg-white/10">Fechar</Button>
@@ -292,29 +293,53 @@ const GameRoom = () => {
     }
   }, [myCharacterId, isHost, prevNex]);
 
+  // --- FUNÇÃO ATUALIZADA PARA ACEITAR NPC COM IMAGEM CUSTOM ---
   const handleSummonCreature = async (creature, imageUrl) => {
     try {
-      const monsterId = `monster-${Date.now()}`;
+      const monsterId = `npc-${Date.now()}`;
+      
+      // LÓGICA DE AVATAR ROBUSTA:
+      let finalAvatar = imageUrl || creature.image;
+      
+      if (!finalAvatar) {
+          if (creature.element && creature.element !== 'medo') {
+             finalAvatar = `/elementos/${creature.element.toLowerCase()}.png`;
+          } else {
+             finalAvatar = 'https://via.placeholder.com/150?text=NPC';
+          }
+      }
+
+      // Calcula tamanho do token na grid
+      let tokenSize = 1;
+      if (creature.size === 'Grande') tokenSize = 2;
+      if (creature.size === 'Enorme') tokenSize = 3;
+      if (creature.size === 'Colossal') tokenSize = 4;
+
       const monsterData = { 
           uid: monsterId, 
           nickname: creature.name, 
           isHost: false, 
           isMonster: true, 
-          tokenSize: 1,
-          avatar: imageUrl || `/elementos/${creature.element}.png`, 
+          tokenSize: tokenSize,
+          avatar: finalAvatar, 
           conditions: [], 
           name: creature.name, 
           classId: 'Ameaça', 
-          originId: creature.element, 
-          nex: creature.vd, 
-          attributes: creature.stats, 
-          stats: creature.stats, 
-          attacks: creature.attacks, 
-          description: creature.description 
+          originId: creature.element || 'medo', 
+          nex: creature.vd || 0, 
+          attributes: creature.stats || { pv: 10, defense: 10, agi: 1, for: 1, int: 1, pre: 1, vig: 1 }, 
+          stats: creature.stats || { pv: 10, defense: 10, agi: 1, for: 1, int: 1, pre: 1, vig: 1 }, 
+          attacks: creature.attacks || [], 
+          description: creature.description || ''
       };
+
       await updateDoc(doc(db, 'rooms', currentRoom.id), { players: arrayUnion(monsterData) });
-      toast.success("Invocado!"); setShowBestiary(false);
-    } catch (error) { toast.error("Erro ao invocar"); }
+      toast.success(`${creature.name} invocado!`); 
+      setShowBestiary(false);
+    } catch (error) { 
+        console.error(error);
+        toast.error("Erro ao invocar criatura."); 
+    }
   };
 
   if (!currentRoom) return <div className="h-screen w-full bg-black flex items-center justify-center text-white">Carregando Realidade...</div>;
@@ -356,7 +381,6 @@ const GameRoom = () => {
         <div className="flex flex-wrap gap-2 justify-center xl:justify-end w-full xl:w-auto">
           {isHost && <HandoutSender roomId={currentRoom.id} players={roomPlayers} />}
           
-          {/* BOTÃO DO MAPA TÁTICO RESTAURADO */}
           {isHost && (
             <Button variant="outline" size="sm" onClick={() => setShowMapController(true)} className="bg-black text-white border-white/30 hover:bg-white/10 hover:border-white">
                 <MapIcon className="w-4 h-4 mr-2" /> Mapa Tático
@@ -392,7 +416,6 @@ const GameRoom = () => {
         </div>
       </div>
 
-      {/* GRID PRINCIPAL (Layout Restaurado) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 space-y-4">
           <TableView players={roomPlayers} mapSettings={currentRoom.mapSettings} />
@@ -435,7 +458,6 @@ const GameRoom = () => {
         )}
       </div>
       
-      {/* MODAIS */}
       <HandoutReceiver roomId={currentRoom.id} isHost={isHost} myUid={user?.uid} myCharacterId={myCharacterId} />
       <InvestigationBoard isOpen={showInvestigation} onClose={() => setShowInvestigation(false)} clues={clues} />
       <BestiaryModal isOpen={showBestiary} onClose={() => setShowBestiary(false)} onSummon={handleSummonCreature} />
@@ -444,7 +466,6 @@ const GameRoom = () => {
       <DiceRollerModal isOpen={showDiceRoller} onClose={() => setShowDiceRoller(false)} />
       <LevelUpModal isOpen={showLevelUp} onClose={() => setShowLevelUp(false)} nex={prevNex} classId={charClassId} />
       
-      {/* MAPA TÁTICO RESTAURADO COMO MODAL */}
       {isHost && (
           <MapController isOpen={showMapController} onClose={() => setShowMapController(false)} roomId={currentRoom.id} currentMap={currentRoom.mapSettings} />
       )}

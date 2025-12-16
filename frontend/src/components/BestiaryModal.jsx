@@ -6,9 +6,8 @@ import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { Textarea } from './ui/textarea';
-import { CREATURES as OFFICIAL_CREATURES } from '../data/creatures';
+import { CREATURES as OFFICIAL_CREATURES } from '../data/creatures'; 
 import { Skull, PlusCircle, Shield, Heart, Image as ImageIcon, Save, ArrowLeft, Trash2 } from 'lucide-react';
-import { compressImage } from '../utils/imageCompressor';
 import { toast } from 'sonner';
 import { db } from '../services/firebase';
 import { collection, addDoc, query, where, getDocs, deleteDoc, doc } from 'firebase/firestore';
@@ -16,16 +15,51 @@ import { useAuth } from '../contexts/AuthContext';
 
 const ELEMENTS = ['Sangue', 'Morte', 'Conhecimento', 'Energia', 'Medo'];
 
+// --- CORREÇÃO AQUI: Função de Imagem que GARANTE Transparência (Igual ao CreateCharacter) ---
+const compressImage = (file) => {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.readAsDataURL(file);
+        reader.onload = (e) => {
+            const img = new Image();
+            img.src = e.target.result;
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                
+                // Redimensiona para leveza
+                const maxWidth = 300; 
+                const scale = maxWidth / img.width;
+                const width = (img.width > maxWidth) ? maxWidth : img.width;
+                const height = (img.width > maxWidth) ? img.height * scale : img.height;
+
+                canvas.width = width;
+                canvas.height = height;
+
+                // 1. Limpa o canvas para garantir que não haja fundo preto residual
+                ctx.clearRect(0, 0, width, height);
+                
+                // 2. Desenha a imagem
+                ctx.drawImage(img, 0, 0, width, height);
+                
+                // 3. Exporta FORÇANDO PNG (O único que suporta transparência)
+                // Removemos parâmetros de qualidade pois PNG é lossless ou não suporta float quality em alguns browsers
+                resolve(canvas.toDataURL('image/png'));
+            };
+            img.onerror = (err) => reject(err);
+        };
+        reader.onerror = (err) => reject(err);
+    });
+};
+
 const BestiaryModal = ({ isOpen, onClose, onSummon }) => {
-  const { user } = useAuth();
-  const [view, setView] = useState('list'); // 'list' ou 'create'
-  const [customImage, setCustomImage] = useState(''); // Imagem para invocar (temporária)
+  const { user } = useAuth(); 
+  const [view, setView] = useState('list'); 
+  const [customImage, setCustomImage] = useState(''); 
   
-  // Listas
   const [customCreatures, setCustomCreatures] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Form de Criação
   const [newMob, setNewMob] = useState({
     name: '',
     element: 'Sangue',
@@ -34,23 +68,26 @@ const BestiaryModal = ({ isOpen, onClose, onSummon }) => {
     stats: { pv: 10, defense: 10, agi: 1, for: 1, int: 1, pre: 1, vig: 1 },
     attacks: [{ name: 'Ataque Básico', test: '2d20+5', damage: '1d6+2 impacto' }],
     description: '',
-    image: '' // Imagem salva no monstro
+    image: '' 
   });
 
-  // Carregar monstros customizados do Mestre
   useEffect(() => {
     if (!user) return;
     const loadCustom = async () => {
-        const q = query(collection(db, 'custom_creatures'), where('ownerUid', '==', user.uid));
-        const snapshot = await getDocs(q);
-        const loaded = snapshot.docs.map(d => ({ id: d.id, ...d.data(), isCustom: true }));
-        setCustomCreatures(loaded);
+        try {
+            const q = query(collection(db, 'custom_creatures'), where('ownerUid', '==', user.uid));
+            const snapshot = await getDocs(q);
+            const loaded = snapshot.docs.map(d => ({ id: d.id, ...d.data(), isCustom: true }));
+            setCustomCreatures(loaded);
+        } catch (e) {
+            console.error("Erro ao carregar custom creatures:", e);
+        }
     };
     if (isOpen) loadCustom();
   }, [user, isOpen, view]);
 
   const getElementColor = (element) => {
-    const el = element.toLowerCase();
+    const el = element ? element.toLowerCase() : 'medo';
     switch(el) {
       case 'sangue': return 'text-red-600 border-red-900/30 bg-red-950/10';
       case 'morte': return 'text-zinc-400 border-zinc-800 bg-zinc-950/30';
@@ -69,7 +106,18 @@ const BestiaryModal = ({ isOpen, onClose, onSummon }) => {
           });
           toast.success("Criatura salva no seu Bestiário!");
           setView('list');
+          setNewMob({
+            name: '',
+            element: 'Sangue',
+            vd: 20,
+            size: 'Médio',
+            stats: { pv: 10, defense: 10, agi: 1, for: 1, int: 1, pre: 1, vig: 1 },
+            attacks: [{ name: 'Ataque Básico', test: '2d20+5', damage: '1d6+2 impacto' }],
+            description: '',
+            image: ''
+          });
       } catch (error) {
+          console.error(error);
           toast.error("Erro ao salvar criatura");
       }
   };
@@ -83,25 +131,32 @@ const BestiaryModal = ({ isOpen, onClose, onSummon }) => {
       } catch (error) { toast.error("Erro ao apagar"); }
   };
 
-  // Upload de imagem para o monstro sendo criado
   const handleNewMobImage = async (e) => {
       const file = e.target.files[0];
       if (file) {
-          const compressed = await compressImage(file);
-          setNewMob({ ...newMob, image: compressed });
+          try {
+            const compressed = await compressImage(file);
+            setNewMob({ ...newMob, image: compressed });
+            toast.success("Imagem processada!");
+          } catch(e) {
+            toast.error("Erro na imagem.");
+          }
       }
   };
 
-  // Upload de imagem temporária para invocação
   const handleTempImage = async (e) => {
       const file = e.target.files[0];
       if (file) {
-          const compressed = await compressImage(file);
-          setCustomImage(compressed);
+          try {
+            const compressed = await compressImage(file);
+            setCustomImage(compressed);
+            toast.success("Imagem pronta!");
+          } catch(e) {
+            toast.error("Erro na imagem.");
+          }
       }
   };
 
-  // Gerenciamento de Ataques no Form
   const addAttack = () => setNewMob({...newMob, attacks: [...newMob.attacks, { name: 'Novo Ataque', test: '2d20+5', damage: '1d8 impacto' }]});
   const updateAttack = (idx, field, val) => {
       const newAttacks = [...newMob.attacks];
@@ -113,16 +168,17 @@ const BestiaryModal = ({ isOpen, onClose, onSummon }) => {
       setNewMob({...newMob, attacks: newAttacks});
   };
 
-  const allCreatures = [...customCreatures, ...OFFICIAL_CREATURES].filter(c => 
+  const officialList = OFFICIAL_CREATURES || [];
+  
+  const allCreatures = [...customCreatures, ...officialList].filter(c => 
       c.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-      c.element.toLowerCase().includes(searchTerm.toLowerCase())
+      (c.element && c.element.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="bg-[#1a1a1a] border-[#2a2a2a] max-w-4xl h-[90vh] flex flex-col p-0">
         
-        {/* HEADER */}
         <DialogHeader className="p-4 border-b border-[#2a2a2a] bg-[#0f0f0f] flex flex-row justify-between items-center">
           <DialogTitle className="text-2xl text-white font-serif flex items-center gap-2">
             <Skull className="w-6 h-6 text-white" />
@@ -139,10 +195,8 @@ const BestiaryModal = ({ isOpen, onClose, onSummon }) => {
           )}
         </DialogHeader>
 
-        {/* VIEW: LISTA */}
         {view === 'list' && (
             <div className="flex-1 flex flex-col overflow-hidden">
-                {/* Barra de Filtro e Imagem Temporária */}
                 <div className="p-4 bg-[#151515] border-b border-[#2a2a2a] flex flex-col md:flex-row gap-4">
                     <div className="flex-1">
                         <Input 
@@ -153,8 +207,8 @@ const BestiaryModal = ({ isOpen, onClose, onSummon }) => {
                         />
                     </div>
                     <div className="flex items-center gap-2">
-                        <div className="w-10 h-10 rounded bg-[#0f0f0f] border border-[#333] overflow-hidden flex items-center justify-center">
-                            {customImage ? <img src={customImage} className="w-full h-full object-cover"/> : <ImageIcon size={20} className="text-gray-600"/>}
+                        <div className="w-10 h-10 rounded bg-[#0f0f0f] border border-[#333] overflow-hidden flex items-center justify-center relative">
+                            {customImage ? <img src={customImage} className="w-full h-full object-cover" alt="Custom"/> : <ImageIcon size={20} className="text-gray-600"/>}
                         </div>
                         <div className="flex flex-col">
                             <label className="text-[10px] text-gray-400 uppercase font-bold cursor-pointer hover:text-white">
@@ -166,15 +220,13 @@ const BestiaryModal = ({ isOpen, onClose, onSummon }) => {
                     </div>
                 </div>
 
-                {/* Grid de Monstros */}
                 <div className="flex-1 overflow-y-auto p-4 grid grid-cols-1 md:grid-cols-2 gap-4 custom-scrollbar">
                     {allCreatures.map(creature => (
                         <Card key={creature.id} className={`border ${getElementColor(creature.element).split(' ')[1]} ${getElementColor(creature.element).split(' ')[2]} relative group`}>
                         <CardContent className="p-4">
                             <div className="flex justify-between items-start mb-2">
                                 <div className="flex items-center gap-3">
-                                    {/* Se tiver imagem salva no monstro (custom), mostra */}
-                                    {creature.image && <img src={creature.image} className="w-10 h-10 rounded object-cover border border-white/10" />}
+                                    {creature.image && <img src={creature.image} className="w-10 h-10 rounded object-cover border border-white/10" alt={creature.name}/>}
                                     <div>
                                         <h3 className="text-lg font-bold text-white">{creature.name}</h3>
                                         <span className={`text-xs uppercase font-bold px-2 py-0.5 rounded border ${getElementColor(creature.element)}`}>
@@ -188,7 +240,7 @@ const BestiaryModal = ({ isOpen, onClose, onSummon }) => {
                                     )}
                                     <Button 
                                         size="sm" 
-                                        onClick={() => onSummon(creature, customImage || creature.image)} // Usa a customImage se tiver, senão a do monstro
+                                        onClick={() => onSummon(creature, customImage || creature.image)} 
                                         className="bg-[#b91c1c] hover:bg-[#991b1b] text-white h-8"
                                     >
                                         Invocar
@@ -201,22 +253,22 @@ const BestiaryModal = ({ isOpen, onClose, onSummon }) => {
                             <div className="grid grid-cols-2 gap-2 mb-3 text-sm">
                             <div className="flex items-center gap-2 bg-[#0a0a0a] p-1 rounded border border-[#333]">
                                 <Heart className="w-3 h-3 text-red-500" /> 
-                                <span className="text-white font-mono">{creature.stats.pv} PV</span>
+                                <span className="text-white font-mono">{creature.stats?.pv || 10} PV</span>
                             </div>
                             <div className="flex items-center gap-2 bg-[#0a0a0a] p-1 rounded border border-[#333]">
                                 <Shield className="w-3 h-3 text-blue-500" /> 
-                                <span className="text-white font-mono">DEF {creature.stats.defense}</span>
+                                <span className="text-white font-mono">DEF {creature.stats?.defense || 10}</span>
                             </div>
                             </div>
 
                             <div className="space-y-1">
-                            {creature.attacks.slice(0, 2).map((atk, i) => (
+                            {creature.attacks && creature.attacks.slice(0, 2).map((atk, i) => (
                                 <div key={i} className="text-xs bg-[#0a0a0a]/50 p-1.5 rounded border border-[#333] flex justify-between">
                                 <span className="text-white font-bold">{atk.name}</span>
                                 <span className="text-gray-400">{atk.test} ({atk.damage})</span>
                                 </div>
                             ))}
-                            {creature.attacks.length > 2 && <p className="text-[10px] text-center text-gray-500">e mais {creature.attacks.length - 2} ataques...</p>}
+                            {creature.attacks && creature.attacks.length > 2 && <p className="text-[10px] text-center text-gray-500">e mais {creature.attacks.length - 2} ataques...</p>}
                             </div>
                         </CardContent>
                         </Card>
@@ -225,7 +277,6 @@ const BestiaryModal = ({ isOpen, onClose, onSummon }) => {
             </div>
         )}
 
-        {/* VIEW: CRIAR */}
         {view === 'create' && (
             <div className="flex-1 overflow-y-auto p-6 custom-scrollbar space-y-6">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -253,7 +304,6 @@ const BestiaryModal = ({ isOpen, onClose, onSummon }) => {
                     </div>
                 </div>
 
-                {/* Stats */}
                 <div className="bg-[#0f0f0f] p-4 rounded border border-[#2a2a2a]">
                     <Label className="text-white mb-2 block">Estatísticas</Label>
                     <div className="grid grid-cols-2 md:grid-cols-7 gap-2">
@@ -265,7 +315,6 @@ const BestiaryModal = ({ isOpen, onClose, onSummon }) => {
                     </div>
                 </div>
 
-                {/* Ataques */}
                 <div className="space-y-2">
                     <div className="flex justify-between">
                         <Label className="text-white">Ataques</Label>
@@ -286,10 +335,9 @@ const BestiaryModal = ({ isOpen, onClose, onSummon }) => {
                     <Textarea value={newMob.description} onChange={e => setNewMob({...newMob, description: e.target.value})} className="bg-[#0f0f0f] text-white min-h-[80px]" />
                 </div>
 
-                {/* Upload Imagem Padrão */}
                 <div className="flex items-center gap-4 bg-[#0f0f0f] p-3 rounded border border-[#2a2a2a]">
                     <div className="w-16 h-16 bg-black rounded flex items-center justify-center overflow-hidden border border-[#333]">
-                        {newMob.image ? <img src={newMob.image} className="w-full h-full object-cover" /> : <ImageIcon className="text-gray-600"/>}
+                        {newMob.image ? <img src={newMob.image} className="w-full h-full object-cover" alt="New Mob"/> : <ImageIcon className="text-gray-600"/>}
                     </div>
                     <div>
                         <label className="cursor-pointer bg-[#2a2a2a] hover:bg-[#333] text-white px-3 py-1.5 rounded text-sm flex items-center gap-2">
