@@ -250,7 +250,12 @@ const CreateCharacter = () => {
             img.src = event.target.result;
             img.onload = () => {
                 const canvas = document.createElement('canvas');
-                const MAX_WIDTH = 800;
+                
+                // MUDANÇA CRÍTICA: Reduzimos de 800 para 300
+                // Isso garante que o PNG fique leve o suficiente para o Firestore
+                // sem perder a transparência.
+                const MAX_WIDTH = 300; 
+                
                 const scaleSize = MAX_WIDTH / img.width;
                 const width = (img.width > MAX_WIDTH) ? MAX_WIDTH : img.width;
                 const height = (img.width > MAX_WIDTH) ? img.height * scaleSize : img.height;
@@ -259,12 +264,16 @@ const CreateCharacter = () => {
                 canvas.height = height;
 
                 const ctx = canvas.getContext('2d');
-                // Limpa o canvas para garantir transparência
-                ctx.clearRect(0, 0, width, height);
+                ctx.clearRect(0, 0, width, height); // Garante transparência
                 ctx.drawImage(img, 0, 0, width, height);
                 
-                // MUDANÇA: 'image/png' mantém o fundo transparente!
-                resolve(canvas.toDataURL('image/png'));
+                // Mantém PNG para fundo transparente
+                const dataUrl = canvas.toDataURL('image/png');
+                
+                // Verificação de segurança no console
+                console.log("Tamanho da imagem:", Math.round(dataUrl.length / 1024), "KB");
+                
+                resolve(dataUrl);
             };
             img.onerror = (err) => reject(err);
         };
