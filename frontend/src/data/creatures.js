@@ -37,6 +37,19 @@ export const CREATURES = [
     description: 'Versão maior e mais brutal. Se move como um predador quadrúpede.'
   },
   {
+    id: 'carnical',
+    name: 'Carniçal',
+    element: 'sangue',
+    vd: 140,
+    size: 'Grande',
+    stats: { pv: 280, defense: 29, agi: 2, for: 4, int: 1, pre: 2, vig: 4 },
+    attacks: [
+      { name: 'Mordida', test: '4d20+20', damage: '2d10+10 perfuração' },
+      { name: 'Garras', test: '4d20+20', damage: '2d8+10 corte' }
+    ],
+    description: 'Besta de pura massa muscular e regeneração. Recupera vida ao devorar carne.'
+  },
+  {
     id: 'carente',
     name: 'Carente',
     element: 'sangue',
@@ -108,6 +121,19 @@ export const CREATURES = [
     description: 'Aranha gigante feita de lodo e ossos. Parasita suas vítimas.'
   },
   {
+    id: 'sempiternal',
+    name: 'Sempiternal',
+    element: 'morte',
+    vd: 180,
+    size: 'Grande',
+    stats: { pv: 400, defense: 34, agi: 2, for: 3, int: 3, pre: 3, vig: 4 },
+    attacks: [
+      { name: 'Pancada Temporal', test: '3d20+25', damage: '4d8+15 impacto' },
+      { name: 'Distorção', test: 'DT 25', damage: 'Rebobina a rodada (Efeito)' }
+    ],
+    description: 'Entidade que distorce o fluxo temporal. Pode forçar a repetição de ações.'
+  },
+  {
     id: 'carnical_preto',
     name: 'Carniçal Preto',
     element: 'morte',
@@ -126,6 +152,19 @@ export const CREATURES = [
     stats: { pv: 800, defense: 50, agi: 5, for: 5, int: 3, pre: 4, vig: 5 },
     attacks: [{ name: 'Garra Invertida', test: '5d20+35', damage: '4d10+40 morte' }],
     description: 'O lobo invertido. Um predador implacável que caça em florestas.'
+  },
+  {
+    id: 'ceifador_espiral',
+    name: 'Ceifador Espiral',
+    element: 'morte',
+    vd: 360,
+    size: 'Grande',
+    stats: { pv: 1100, defense: 52, agi: 5, for: 5, int: 4, pre: 5, vig: 5 },
+    attacks: [
+      { name: 'Foice da Morte', test: '5d20+40', damage: '4d12+40 corte/morte' },
+      { name: 'Espiral', test: 'DT 35', damage: '10d8 morte em área' }
+    ],
+    description: 'O arauto do fim. Sua foice corta não só a carne, mas a própria existência.'
   },
   {
     id: 'deus_da_morte',
@@ -158,6 +197,19 @@ export const CREATURES = [
     stats: { pv: 60, defense: 19, agi: 4, for: 2, int: 2, pre: 2, vig: 1 },
     attacks: [{ name: 'Toque Macabro', test: '4d20+10', damage: '2d6 conhecimento' }],
     description: 'Forma humanoide de névoa sólida. Se alimenta de sustos.'
+  },
+  {
+    id: 'rastejador_sombrio',
+    name: 'Rastejador Sombrio',
+    element: 'conhecimento',
+    vd: 180,
+    size: 'Médio',
+    stats: { pv: 300, defense: 35, agi: 5, for: 3, int: 2, pre: 3, vig: 2 },
+    attacks: [
+      { name: 'Lâmina de Sombra', test: '5d20+25', damage: '2d10+15 corte' },
+      { name: 'Sufocamento', test: '5d20+25', damage: 'Agarrar e Sufocar' }
+    ],
+    description: 'Habita as sombras e se teletransporta entre elas. Quase invisível no escuro.'
   },
   {
     id: 'ocioso',
@@ -228,6 +280,19 @@ export const CREATURES = [
     description: 'Fusão grotesca de carne e tecnologia, movido a energia paranormal.'
   },
   {
+    id: 'tempestuoso',
+    name: 'Tempestuoso',
+    element: 'energia',
+    vd: 160,
+    size: 'Grande',
+    stats: { pv: 320, defense: 30, agi: 4, for: 2, int: 1, pre: 3, vig: 3 },
+    attacks: [
+      { name: 'Relâmpago', test: 'DT 25', damage: '6d6 energia (Alcance Médio)' },
+      { name: 'Pancada Trovão', test: '4d20+20', damage: '2d8+10 impacto' }
+    ],
+    description: 'Uma nuvem viva de tempestade e caos. Eletrocuta quem se aproxima.'
+  },
+  {
     id: 'viajante',
     name: 'Viajante',
     element: 'energia',
@@ -236,6 +301,19 @@ export const CREATURES = [
     stats: { pv: 360, defense: 34, agi: 4, for: 2, int: 3, pre: 4, vig: 2 },
     attacks: [{ name: 'Pancada', test: '4d20+15', damage: '2d12+10 impacto' }],
     description: 'Entidade que viaja através de fotos e telas. Invisível a olho nu.'
+  },
+  {
+    id: 'aberracao_energia',
+    name: 'Aberração de Energia',
+    element: 'energia',
+    vd: 240,
+    size: 'Enorme',
+    stats: { pv: 550, defense: 38, agi: 5, for: 3, int: 1, pre: 4, vig: 4 },
+    attacks: [
+      { name: 'Raio Desintegrador', test: 'DT 30', damage: '8d8 energia (Linha)' },
+      { name: 'Golpe Cintilante', test: '5d20+30', damage: '3d10+20 energia' }
+    ],
+    description: 'Entidade instável que muda suas resistências a cada rodada. Brilha intensamente.'
   },
   {
     id: 'anfitriao',
