@@ -13,7 +13,12 @@ export const SKILL_MAPPING = {
   sobrevivencia: 'int', tatica: 'int', tecnologia: 'int', vontade: 'pre'
 };
 
-const CLASS_SANITY_COST = { 'combatente': 3, 'especialista': 4, 'ocultista': 5 };
+// TABELA OFICIAL V1.3 (Fixa para garantir precisão)
+const CLASS_STATS_V1_3 = {
+    combatente: { pv: 20, pe: 2, san: 12, pvUp: 4, peUp: 2, sanUp: 3 },
+    especialista: { pv: 16, pe: 3, san: 16, pvUp: 3, peUp: 3, sanUp: 4 },
+    ocultista: { pv: 12, pe: 4, san: 20, pvUp: 2, peUp: 4, sanUp: 5 }
+};
 
 const getPowerBonus = (powers, statName) => {
   if (!powers || !Array.isArray(powers)) return 0;
@@ -53,65 +58,101 @@ export const calculateInventorySpacesUsed = (inventory) => {
   }, 0);
 };
 
+// --- CÁLCULO DE STATUS (CORRIGIDO V1.3) ---
 export const calculateDerivedStats = (character) => {
   if (!character) return { pv: 0, pe: 0, san: 0, defense: 10, maxLoad: 2, finalAttributes: {}, isOverloaded: false };
 
   const nex = character.nex || 5;
   const classId = character.classId || 'combatente';
-  const classData = CLASSES[classId];
   
+  // Usa tabela fixa para garantir valores corretos
+  const statsBase = CLASS_STATS_V1_3[classId] || CLASS_STATS_V1_3.combatente;
+  
+  // Níveis e Aumentos (Ex: NEX 35% = 7 Níveis no total, sendo 6 Aumentos após o inicial)
+  const totalLevels = Math.floor(nex / 5); 
+  const levelUps = Math.max(0, totalLevels - 1);
+
   const rawAttributes = character.attributes || { agi: 1, for: 1, int: 1, pre: 1, vig: 1 };
   const buffs = character.buffs || []; 
-  const powers = character.powers || [];
+  const powers = character.powers || []; // Array de IDs (strings)
   const conditions = character.conditions || [];
   const inventory = character.inventory || [];
 
+  // 1. Atributos Finais (Base + Buffs + Poderes passivos)
   const finalAttributes = { ...rawAttributes };
   ['agi', 'for', 'int', 'pre', 'vig'].forEach(attr => {
       finalAttributes[attr] += getBuffBonus(buffs, attr);
       finalAttributes[attr] += getPowerBonus(powers, attr); 
   });
 
-  const pvBonusPerNex = getPowerBonus(powers, 'pv_per_nex');
-  const peBonusPerNex = getPowerBonus(powers, 'pe_per_nex');
+  // Bônus Genéricos de Poderes/Buffs
+  const pvBonusFlat = getBuffBonus(buffs, 'pv_max') + getPowerBonus(powers, 'pv_max');
+  const peBonusFlat = getBuffBonus(buffs, 'pe_max') + getPowerBonus(powers, 'pe_max');
+  const sanBonusFlat = getBuffBonus(buffs, 'san_max') + getPowerBonus(powers, 'san_max');
   const defensePowerBonus = getPowerBonus(powers, 'defense');
   const defenseBuffBonus = getBuffBonus(buffs, 'defense'); 
 
-  let pv = 0;
-  if (classData && classData.pvFormula) {
-    pv = classData.pvFormula(nex, finalAttributes.vig) + (pvBonusPerNex * nex);
-    pv += getBuffBonus(buffs, 'pv_max'); 
+  // --- CÁLCULO DE VIDA (PV) ---
+  // Inicial + (Aumentos x (GanhoClasse + Vigor))
+  const pvInitial = statsBase.pv + finalAttributes.vig;
+  const pvGain = (statsBase.pvUp + finalAttributes.vig) * levelUps;
+  let pv = pvInitial + pvGain + pvBonusFlat;
+
+  // --- CÁLCULO DE ESFORÇO (PE) ---
+  // Inicial + (Aumentos x (GanhoClasse + Presença))
+  const peInitial = statsBase.pe + finalAttributes.pre;
+  const peGain = (statsBase.peUp + finalAttributes.pre) * levelUps;
+  let pe = peInitial + peGain + peBonusFlat;
+
+  // CORREÇÃO: Potencial Aprimorado (+1 PE por NEX, retroativo)
+  const hasPotencial = powers.some(pId => {
+      const p = POWERS.find(x => x.id === pId);
+      return p && (p.name.toLowerCase().includes('potencial aprimorado') || pId.includes('potencial'));
+  });
+  if (hasPotencial) {
+      pe += totalLevels; // +1 para cada 5% de NEX (Ex: NEX 35% ganha +7)
   }
 
-  let pe = 0;
-  if (classData && classData.peFormula) {
-    pe = classData.peFormula(nex, finalAttributes.pre) + (peBonusPerNex * nex);
-    pe += getBuffBonus(buffs, 'pe_max');
+  // --- CÁLCULO DE SANIDADE (SAN) ---
+  // Inicial + (Aumentos x GanhoClasse) - Custo de Transcender
+  const sanInitial = statsBase.san;
+  let sanGain = statsBase.sanUp * levelUps;
+
+  // Regra: Transcender não dá Sanidade naquele nível.
+  // Conta quantos poderes paranormais o personagem tem.
+  let paranormalPowersCount = 0;
+  powers.forEach(pId => {
+      const p = POWERS.find(x => x.id === pId);
+      // Se for de elemento e não for de classe, conta como Transcender
+      // Ignora poderes de origem (como o de Cultista Arrependido que é grátis)
+      if (p && p.element && !p.isClassAbility) {
+          paranormalPowersCount++;
+      }
+  });
+
+  // Ajuste para Cultista Arrependido (Começa com um poder sem custo de sanidade)
+  if (character.originId === 'cultista_arrependido' || character.originId === 'cultista') {
+      paranormalPowersCount = Math.max(0, paranormalPowersCount - 1);
   }
 
-  let san = 0;
-  if (classData && classData.sanFormula) {
-    san = classData.sanFormula(nex);
-    
-    let powerCount = powers.length;
-    if (character.originId === 'cultista') powerCount = Math.max(0, powerCount - 1);
-    
-    const costPerPower = CLASS_SANITY_COST[classId] || 3;
-    san = Math.max(0, san - (powerCount * costPerPower));
-    
-    san += getBuffBonus(buffs, 'san_max');
-  }
+  // Subtrai a sanidade que deixou de ganhar
+  const sanPenalty = paranormalPowersCount * statsBase.sanUp;
+  sanGain = Math.max(0, sanGain - sanPenalty);
 
+  let san = sanInitial + sanGain + sanBonusFlat;
+
+  // --- CÁLCULO DE DEFESA ---
   let defense = 10 + (finalAttributes.agi || 0) + defensePowerBonus + defenseBuffBonus;
   
+  // Penalidades de Condição
   let defPenalty = 0;
   if (hasCondition(conditions, 'vulneravel')) defPenalty = Math.max(defPenalty, 2);
   if (hasCondition(conditions, 'caido')) defPenalty = Math.max(defPenalty, 5);
   if (hasCondition(conditions, 'desprevenido')) defPenalty = Math.max(defPenalty, 5);
   if (hasCondition(conditions, 'indefeso')) defPenalty = Math.max(defPenalty, 10);
-  
   defense -= defPenalty;
 
+  // Bônus de Inventário (Armaduras e Escudos)
   if (inventory) {
     let maxArmorBonus = 0;
     let shieldBonus = 0;
@@ -123,8 +164,12 @@ export const calculateDerivedStats = (character) => {
         let itemTotal = defVal;
         
         if (item.mods) {
-            if (item.mods.includes('mod_blindada')) itemTotal += 2;
-            if (item.mods.includes('mod_reforcada')) itemTotal += 1;
+            // Verifica modificações de defesa (Blindada/Reforçada)
+            item.mods.forEach(mod => {
+                const mId = typeof mod === 'string' ? mod : mod.id;
+                if (mId.includes('blindada')) itemTotal += 2;
+                if (mId.includes('reforcada')) itemTotal += 1;
+            });
         }
 
         if (item.type === 'armor') {
