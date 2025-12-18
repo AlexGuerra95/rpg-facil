@@ -20,12 +20,30 @@ const CLASS_STATS_V1_3 = {
     ocultista: { pv: 12, pe: 4, san: 20, pvUp: 2, peUp: 4, sanUp: 5 }
 };
 
+// --- HELPER: CÁLCULO DE CATEGORIA REAL ---
+const CAT_VALUES = { '0': 0, 'I': 1, 'II': 2, 'III': 3, 'IV': 4 };
+const CAT_NAMES = ['0', 'I', 'II', 'III', 'IV'];
+
+export const calculateItemCategory = (item) => {
+    if (!item) return '0';
+    
+    let base = CAT_VALUES[item.category] || 0;
+    const modsCount = item.mods ? item.mods.length : 0;
+    
+    // Regra v1.3: Cada modificação aumenta a categoria em 1
+    let finalCat = base + modsCount;
+    
+    // Trava no máximo IV (4)
+    if (finalCat > 4) finalCat = 4;
+    
+    return CAT_NAMES[finalCat] || 'IV';
+};
+
 // --- AUXILIARES DE BUSCA ---
 const getPowerBonus = (powers, statName) => {
   if (!powers || !Array.isArray(powers)) return 0;
   let bonus = 0;
   powers.forEach(pId => {
-    // Tenta achar o poder pelo ID ou verifica se o objeto já tem modifiers
     const power = typeof pId === 'object' ? pId : POWERS.find(p => p.id === pId);
     if (power && power.modifiers && power.modifiers[statName]) {
       bonus += power.modifiers[statName];
@@ -41,21 +59,25 @@ const getBuffBonus = (buffs, statName) => {
         .reduce((acc, b) => acc + (parseInt(b.value) || 0), 0);
 };
 
-// NOVO: Busca bônus de atributos vindos de ITENS (ex: Acessório +1 AGI)
+// Busca bônus de atributos vindos de ITENS (ex: Acessório +1 AGI)
 const getInventoryAttributeBonus = (inventory, attrName) => {
     if (!inventory) return 0;
     let bonus = 0;
     inventory.forEach(item => {
-        if (item.isEquipped && item.modifiers) {
+        if (item.isEquipped && item.mods) {
              const nameLower = (item.name || '').toLowerCase();
-             const mods = item.mods || [];
+             // Verifica strings simples ou objetos de mods
+             const hasMod = (keyword) => item.mods.some(m => {
+                 const mId = typeof m === 'string' ? m : m.id;
+                 return mId && mId.toLowerCase().includes(keyword);
+             });
              
              // Maldições comuns de atributo
-             if (attrName === 'agi' && (mods.some(m => typeof m === 'string' && m.includes('destreza')) || nameLower.includes('destreza'))) bonus += 1;
-             if (attrName === 'for' && (mods.some(m => typeof m === 'string' && m.includes('potencia')) || nameLower.includes('potência'))) bonus += 1;
-             if (attrName === 'vig' && (mods.some(m => typeof m === 'string' && m.includes('vitalidade')) || nameLower.includes('vitalidade'))) bonus += 1;
-             if (attrName === 'pre' && (mods.some(m => typeof m === 'string' && m.includes('carisma')) || nameLower.includes('carisma'))) bonus += 1;
-             if (attrName === 'int' && (mods.some(m => typeof m === 'string' && m.includes('sagasidade')) || nameLower.includes('sagasidade'))) bonus += 1;
+             if (attrName === 'agi' && (hasMod('destreza') || nameLower.includes('destreza'))) bonus += 1;
+             if (attrName === 'for' && (hasMod('potencia') || nameLower.includes('potência'))) bonus += 1;
+             if (attrName === 'vig' && (hasMod('vitalidade') || nameLower.includes('vitalidade'))) bonus += 1;
+             if (attrName === 'pre' && (hasMod('carisma') || nameLower.includes('carisma'))) bonus += 1;
+             if (attrName === 'int' && (hasMod('sagasidade') || nameLower.includes('sagasidade'))) bonus += 1;
         }
     });
     return bonus;
@@ -73,7 +95,6 @@ const hasCondition = (conditions, conditionId) => {
 export const calculateInventoryCapacity = (strength, inventory = []) => {
     let base = strength <= 0 ? 2 : strength * 5;
     
-    // Verifica Mochilas equipadas
     if (inventory) {
         inventory.forEach(item => {
             const name = (item.name || '').toLowerCase();
@@ -132,7 +153,7 @@ export const calculateDerivedStats = (character) => {
   const pvGain = (statsBase.pvUp + finalAttributes.vig) * levelUps;
   let pv = pvInitial + pvGain + pvBonusFlat;
 
-  // CORREÇÃO: Sangue de Ferro (+2 PV por nível)
+  // Sangue de Ferro (+2 PV por nível)
   const hasSangueDeFerro = powers.some(pId => {
       const pName = typeof pId === 'object' ? pId.name : (POWERS.find(x => x.id === pId)?.name || '');
       return pName && pName.toLowerCase().includes('sangue de ferro');
@@ -146,19 +167,16 @@ export const calculateDerivedStats = (character) => {
   const peGain = (statsBase.peUp + finalAttributes.pre) * levelUps;
   let pe = peInitial + peGain + peBonusFlat;
 
-  // CORREÇÃO: Potencial Aprimorado (+1 PE por nível)
+  // Potencial Aprimorado (+1 PE por nível)
   const hasPotencial = powers.some(pId => {
       const pName = typeof pId === 'object' ? pId.name : (POWERS.find(x => x.id === pId)?.name || '');
       return (pName && pName.toLowerCase().includes('potencial aprimorado')) || (typeof pId === 'string' && pId.includes('potencial'));
   });
-  
   if (hasPotencial) {
-      // Se tiver afinidade com Morte, o bônus seria +2 (implementação futura ou manual)
-      // Por enquanto, regra base:
       pe += totalLevels; 
   }
 
-  // 5. SANIDADE (SAN) - Com penalidade de Transcender
+  // 5. SANIDADE (SAN)
   const sanInitial = statsBase.san;
   let sanGain = statsBase.sanUp * levelUps;
 
@@ -219,7 +237,6 @@ export const calculateDerivedStats = (character) => {
     defense += maxArmorBonus + shieldBonus + otherBonus;
   }
 
-  // 7. CARGA
   const maxLoad = calculateInventoryCapacity(finalAttributes.for, inventory);
   const currentLoad = calculateInventorySpacesUsed(inventory);
   const isOverloaded = currentLoad > maxLoad;
@@ -259,7 +276,7 @@ export const calculateTotalRD = (character) => {
     return rd;
 };
 
-// --- MODIFICADORES DE DADOS (CONDIÇÕES) ---
+// --- MODIFICADORES E PERÍCIAS ---
 export const getConditionDicePenalty = (attributeOrSkill, conditionList) => {
     if (!conditionList || conditionList.length === 0) return 0;
     
@@ -300,7 +317,6 @@ export const getConditionSkillPenalty = (skillId, conditionList) => {
     return penalty;
 };
 
-// --- MODIFICADOR DE PERÍCIA (FINAL) ---
 export const calculateSkillModifier = (skillId, attributes, trainedSkills, powers = [], buffs = [], conditions = [], inventory = []) => {
   const skill = SKILLS[skillId];
   if (!skill) return { bonus: 0, dice: 0, degree: null };
@@ -308,7 +324,6 @@ export const calculateSkillModifier = (skillId, attributes, trainedSkills, power
   const attrKey = skill.attribute;
   let dice = attributes[attrKey] || 0;
   
-  // Acuidade com Arma
   if (skillId === 'luta') {
       const hasAcuidade = powers.some(p => {
           const pName = typeof p === 'object' ? p.name : (POWERS.find(x => x.id === p)?.name || '');
@@ -359,7 +374,7 @@ export const calculateSkillModifier = (skillId, attributes, trainedSkills, power
   return { dice, bonus, degree };
 };
 
-// --- DADOS FALTANTES RESTAURADOS ---
+// --- DADOS E FUNÇÕES DE PATENTE E LIMITES ---
 
 export const PATENTS_DATA = {
     'Recruta': { name: 'Recruta', credit: 'Baixo', limits: { I: 2, II: 0, III: 0, IV: 0 } },
@@ -402,11 +417,14 @@ export const getPatentData = (arg1, arg2 = null) => {
 
 export const getPatentLimits = (arg1, arg2) => getPatentData(arg1, arg2).limits;
 
+// --- CORREÇÃO AQUI: CONTAGEM DE ITENS COM CATEGORIA REAL ---
 export const countCategoryItems = (inventory) => {
     const counts = { I: 0, II: 0, III: 0, IV: 0 };
     if (!inventory) return counts;
     inventory.forEach(item => {
-        if (counts[item.category] !== undefined) counts[item.category]++;
+        // Usa a nova função que considera modificações
+        const realCat = calculateItemCategory(item);
+        if (counts[realCat] !== undefined) counts[realCat]++;
     });
     return counts;
 };

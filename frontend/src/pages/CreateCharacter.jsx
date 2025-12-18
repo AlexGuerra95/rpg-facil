@@ -225,10 +225,19 @@ const CreateCharacter = () => {
       applyOriginBonuses(val, oldOrigin);
   };
 
+  // --- CORREÇÃO: CÁLCULO DINÂMICO DE PONTOS POR NEX ---
   useEffect(() => {
     const currentTotal = Object.values(character.attributes).reduce((sum, val) => sum + val, 0);
-    setAvailablePoints(9 - currentTotal); 
-  }, [character.attributes]);
+    
+    // Regra: 5 Base + 4 Criação + 1 a cada marco (20%, 50%, 80%, 95%)
+    let maxPoints = 9; // Base (5) + Inicial (4)
+    if (character.nex >= 20) maxPoints += 1;
+    if (character.nex >= 50) maxPoints += 1;
+    if (character.nex >= 80) maxPoints += 1;
+    if (character.nex >= 95) maxPoints += 1;
+
+    setAvailablePoints(maxPoints - currentTotal); 
+  }, [character.attributes, character.nex]); // Adicionado dependência character.nex
 
   const handleAttributeChange = (attr, value) => {
     const newValue = Math.max(0, Math.min(5, value)); 
@@ -481,6 +490,7 @@ const CreateCharacter = () => {
                                             <SelectItem value="Morte" className="text-zinc-400 font-bold">Morte (Tempo)</SelectItem>
                                             <SelectItem value="Conhecimento" className="text-amber-500 font-bold">Conhecimento (Saber)</SelectItem>
                                             <SelectItem value="Energia" className="text-purple-500 font-bold">Energia (Caos)</SelectItem>
+                                            <SelectItem value="Medo" className="text-white font-bold">Medo (O Impossível)</SelectItem>
                                         </SelectContent>
                                     </Select>
                                     <p className="text-[10px] text-gray-400">
