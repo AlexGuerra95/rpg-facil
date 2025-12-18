@@ -81,7 +81,8 @@ const CreateCharacter = () => {
     avatarPositionY: 20,
     avatarPositionX: 50,
     avatarScale: 1,
-    patent: null 
+    patent: null,
+    affinity: '' // Adicionado para suporte à afinidade
   });
 
   const [availablePoints, setAvailablePoints] = useState(4); 
@@ -175,7 +176,8 @@ const CreateCharacter = () => {
                 powers: data.powers || [],
                 avatarScale: data.avatarScale || 1,
                 avatarPositionX: data.avatarPositionX || 50,
-                trail: data.trail || ''
+                trail: data.trail || '',
+                affinity: data.affinity || ''
             });
         }
       });
@@ -460,6 +462,32 @@ const CreateCharacter = () => {
                                     <SelectContent className="bg-[#1a1a1a] border-[#2a2a2a]">{[5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 99].map(val => (<SelectItem key={val} value={val.toString()} className="text-white">{val}%</SelectItem>))}</SelectContent>
                                 </Select>
                             </div>
+                            
+                            {/* --- NOVO: SELETOR DE AFINIDADE (SÓ APARECE EM 50%+) --- */}
+                            {character.nex >= 50 && (
+                                <div className="space-y-2 animate-in fade-in zoom-in duration-300">
+                                    <Label className="text-[#a855f7] font-bold flex items-center gap-2">
+                                        <Zap size={14} /> Afinidade Elemental
+                                    </Label>
+                                    <Select 
+                                        value={character.affinity || ''} 
+                                        onValueChange={(val) => setCharacter({ ...character, affinity: val })}
+                                    >
+                                        <SelectTrigger className="bg-[#1a0f0f] border-[#a855f7]/50 text-[#a855f7]">
+                                            <SelectValue placeholder="Escolha um Elemento..." />
+                                        </SelectTrigger>
+                                        <SelectContent className="bg-[#1a1a1a] border-[#a855f7]/30">
+                                            <SelectItem value="Sangue" className="text-red-500 font-bold">Sangue (Sentimento)</SelectItem>
+                                            <SelectItem value="Morte" className="text-zinc-400 font-bold">Morte (Tempo)</SelectItem>
+                                            <SelectItem value="Conhecimento" className="text-amber-500 font-bold">Conhecimento (Saber)</SelectItem>
+                                            <SelectItem value="Energia" className="text-purple-500 font-bold">Energia (Caos)</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    <p className="text-[10px] text-gray-400">
+                                        Desbloqueia efeitos de afinidade em poderes e rituais.
+                                    </p>
+                                </div>
+                            )}
                         </div>
 
                         <div className="space-y-3 mt-4">
