@@ -58,8 +58,7 @@ const InventoryTab = ({ character, onUpdate, readOnly = false }) => {
 
   const patentData = getPatentData ? getPatentData(character.nex || 5) : { name: 'Agente', credit: '-', limits: { I: 99, II: 99, III: 99, IV: 99 } };
   const currentLimits = patentData.limits;
-  const currentCounts = countCategoryItems ? countCategoryItems(inventory) : { I: 0, II: 0, III: 0, IV: 0 };
-
+  const currentCounts = countCategoryItems ? countCategoryItems(character.inventory) : { I: 0, II: 0, III: 0, IV: 0 };
   const handleAddItem = () => {
     let newItem = null;
 
