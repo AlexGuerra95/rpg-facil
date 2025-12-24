@@ -18,6 +18,50 @@ import TutorialModal from '../components/TutorialModal';
 import { collection, addDoc, query, where, getDocs, updateDoc, arrayUnion, doc, writeBatch } from 'firebase/firestore'; 
 import { db } from '../services/firebase';
 
+// --- LORE DOS ELEMENTOS ---
+const ELEMENT_LORE = {
+  sangue: {
+    title: "SANGUE",
+    desc: "A entidade do Sentimento. Busca a intensidade, a dor, o amor e a fome. Tudo que é visceral pertence ao Sangue.",
+    relation: "Oprime CONHECIMENTO // Oprimido por MORTE",
+    colorClass: "text-red-500",
+    borderClass: "border-red-600",
+    bgClass: "bg-red-950/90"
+  },
+  conhecimento: {
+    title: "CONHECIMENTO",
+    desc: "A entidade da Razão. Busca a lógica, o equilíbrio e a reescrita da realidade através de sigilos e saber.",
+    relation: "Oprime ENERGIA // Oprimido por SANGUE",
+    colorClass: "text-amber-500",
+    borderClass: "border-amber-500",
+    bgClass: "bg-amber-950/90"
+  },
+  energia: {
+    title: "ENERGIA",
+    desc: "A entidade do Caos. O intangível, a transformação constante, o calor e a luz que cegam.",
+    relation: "Oprime MORTE // Oprimido por CONHECIMENTO",
+    colorClass: "text-purple-500",
+    borderClass: "border-purple-500",
+    bgClass: "bg-purple-950/90"
+  },
+  morte: {
+    title: "MORTE",
+    desc: "A entidade do Tempo. O fim inevitável, a espiral que distorce os momentos e o lodo que consome tudo.",
+    relation: "Oprime SANGUE // Oprimido por ENERGIA",
+    colorClass: "text-zinc-400",
+    borderClass: "border-zinc-500",
+    bgClass: "bg-zinc-950/90"
+  },
+  medo: {
+    title: "M̷E̷D̷O̷",
+    desc: "?? O I̶m̶p̶o̶s̶s̶í̶v̶e̶l ?? Nã̶o h̶á r̶e̶g̶r̶a̶s. ?? O Infinito. ??",
+    relation: "????????????????",
+    colorClass: "text-white",
+    borderClass: "border-white",
+    bgClass: "bg-black"
+  }
+};
+
 // --- ÍCONE DO GOOGLE (SVG) ---
 const GoogleIcon = () => (
   <svg className="w-5 h-5 mr-2" viewBox="0 0 24 24">
@@ -29,7 +73,7 @@ const GoogleIcon = () => (
 );
 
 // --- ELEMENTOS VISUAIS ---
-const ElementIcon = ({ type, size = "md", className = "" }) => {
+const ElementIcon = ({ type, size = "md", className = "", onHover, onLeave }) => {
   const [error, setError] = useState(false);
   const config = {
     sangue: { icon: Droplet, color: '#b91c1c', img: ASSETS.LOGO.SANGUE, glow: 'bg-red-600/40', hoverGlow: 'group-hover:bg-red-600/80', hoverShadow: 'group-hover:drop-shadow-[0_0_25px_rgba(239,68,68,1)]' },
@@ -42,8 +86,14 @@ const ElementIcon = ({ type, size = "md", className = "" }) => {
   const Icon = el.icon;
   const sizeClass = size === "lg" ? "w-24 h-24" : "w-14 h-14"; 
   const iconSize = size === "lg" ? "w-12 h-12" : "w-8 h-8";
+  
   return (
-    <div className={`relative flex items-center justify-center group cursor-pointer ${className}`}>
+    <div 
+        className={`relative flex items-center justify-center group cursor-pointer ${className}`}
+        onMouseEnter={() => onHover && onHover(type)}
+        onMouseLeave={() => onLeave && onLeave()}
+        onClick={() => onHover && onHover(type)} // Suporte para mobile (tap)
+    >
       {!error ? (
         <>
           <div className={`absolute inset-0 ${el.glow} blur-2xl rounded-full -z-10 opacity-60 transition-all duration-500 group-hover:scale-150 group-hover:opacity-100 ${el.hoverGlow}`}></div>
@@ -56,16 +106,46 @@ const ElementIcon = ({ type, size = "md", className = "" }) => {
   );
 };
 
-const ElementsWheel = ({ className = "" }) => (
-    <div className={`relative select-none flex items-center justify-center ${className}`}>
-      <div className="absolute inset-0 rounded-full border border-white/5 shadow-[0_0_50px_rgba(255,255,255,0.05)] animate-spin-slow" style={{ animationDuration: '120s' }}></div>
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20"><ElementIcon type="sangue" /></div>
-      <div className="absolute top-1/2 right-0 translate-x-1/2 -translate-y-1/2 z-20"><ElementIcon type="conhecimento" /></div>
-      <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 z-20"><ElementIcon type="energia" /></div>
-      <div className="absolute top-1/2 left-0 -translate-x-1/2 -translate-y-1/2 z-20"><ElementIcon type="morte" /></div>
-      <div className="absolute z-30"><ElementIcon type="medo" size="lg" /></div>
-    </div>
-);
+const ElementsWheel = ({ className = "" }) => {
+    const [hoveredEl, setHoveredEl] = useState(null);
+
+    return (
+        <div className={`relative select-none flex items-center justify-center ${className}`}>
+          {/* Fundo Rotativo */}
+          <div className="absolute inset-0 rounded-full border border-white/5 shadow-[0_0_50px_rgba(255,255,255,0.05)] animate-spin-slow" style={{ animationDuration: '120s' }}></div>
+          
+          {/* Elementos Interativos */}
+          <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20"><ElementIcon type="sangue" onHover={setHoveredEl} onLeave={() => setHoveredEl(null)} /></div>
+          <div className="absolute top-1/2 right-0 translate-x-1/2 -translate-y-1/2 z-20"><ElementIcon type="conhecimento" onHover={setHoveredEl} onLeave={() => setHoveredEl(null)} /></div>
+          <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 z-20"><ElementIcon type="energia" onHover={setHoveredEl} onLeave={() => setHoveredEl(null)} /></div>
+          <div className="absolute top-1/2 left-0 -translate-x-1/2 -translate-y-1/2 z-20"><ElementIcon type="morte" onHover={setHoveredEl} onLeave={() => setHoveredEl(null)} /></div>
+          
+          {/* Elemento Central (Medo) */}
+          <div className="absolute z-30"><ElementIcon type="medo" size="lg" onHover={setHoveredEl} onLeave={() => setHoveredEl(null)} /></div>
+
+          {/* CAIXA DE TEXTO (IMERSÃO) */}
+          {hoveredEl && (
+             <div className="absolute z-50 pointer-events-none animate-in fade-in zoom-in duration-200">
+                <div className={`
+                    w-64 p-4 rounded-lg border backdrop-blur-md shadow-2xl flex flex-col gap-2
+                    ${ELEMENT_LORE[hoveredEl].bgClass} ${ELEMENT_LORE[hoveredEl].borderClass}
+                    ${hoveredEl === 'medo' ? 'font-mono tracking-tighter' : 'font-serif'}
+                `}>
+                    <h3 className={`font-bold text-lg ${ELEMENT_LORE[hoveredEl].colorClass} uppercase tracking-widest border-b border-white/10 pb-1`}>
+                        {ELEMENT_LORE[hoveredEl].title}
+                    </h3>
+                    <p className={`text-xs text-gray-200 leading-relaxed ${hoveredEl === 'medo' ? 'blur-[0.5px]' : ''}`}>
+                        {ELEMENT_LORE[hoveredEl].desc}
+                    </p>
+                    <div className={`text-[10px] font-bold uppercase mt-1 p-1 rounded bg-black/30 text-center border border-white/5 ${ELEMENT_LORE[hoveredEl].colorClass}`}>
+                        {ELEMENT_LORE[hoveredEl].relation}
+                    </div>
+                </div>
+             </div>
+          )}
+        </div>
+    );
+};
 
 // --- COMPONENTE PRINCIPAL DO LOBBY ---
 const Lobby = () => {

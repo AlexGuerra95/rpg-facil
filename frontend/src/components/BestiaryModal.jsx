@@ -15,7 +15,7 @@ import { useAuth } from '../contexts/AuthContext';
 
 const ELEMENTS = ['Sangue', 'Morte', 'Conhecimento', 'Energia', 'Medo'];
 
-// --- CORREÇÃO AQUI: Função de Imagem que GARANTE Transparência (Igual ao CreateCharacter) ---
+// --- ATUALIZADO: Compressor Inteligente (Agora suporta PNG Transparente!) ---
 const compressImage = (file) => {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -27,7 +27,7 @@ const compressImage = (file) => {
                 const canvas = document.createElement('canvas');
                 const ctx = canvas.getContext('2d');
                 
-                // Redimensiona para leveza
+                // Redimensiona para max 300px (Suficiente para token)
                 const maxWidth = 300; 
                 const scale = maxWidth / img.width;
                 const width = (img.width > maxWidth) ? maxWidth : img.width;
@@ -36,14 +36,15 @@ const compressImage = (file) => {
                 canvas.width = width;
                 canvas.height = height;
 
-                // 1. Limpa o canvas para garantir que não haja fundo preto residual
-                ctx.clearRect(0, 0, width, height);
+                // REMOVIDO: O preenchimento branco que matava a transparência.
+                // O canvas já inicia transparente por padrão.
                 
-                // 2. Desenha a imagem
+                // Desenha a imagem mantendo a transparência original
                 ctx.drawImage(img, 0, 0, width, height);
                 
-                // 3. Exporta FORÇANDO PNG (O único que suporta transparência)
-                // Removemos parâmetros de qualidade pois PNG é lossless ou não suporta float quality em alguns browsers
+                // ALTERADO: Exporta como PNG para manter o fundo transparente.
+                // (PNG fica um pouco mais pesado que JPEG, mas como redimensionamos para 300px,
+                // ainda fica bem abaixo do limite de 1MB do banco).
                 resolve(canvas.toDataURL('image/png'));
             };
             img.onerror = (err) => reject(err);
@@ -226,7 +227,7 @@ const BestiaryModal = ({ isOpen, onClose, onSummon }) => {
                         <CardContent className="p-4">
                             <div className="flex justify-between items-start mb-2">
                                 <div className="flex items-center gap-3">
-                                    {creature.image && <img src={creature.image} className="w-10 h-10 rounded object-cover border border-white/10" alt={creature.name}/>}
+                                    {creature.image && <img src={creature.image} className="w-10 h-10 rounded object-cover border border-white/10 bg-black/50" alt={creature.name}/>}
                                     <div>
                                         <h3 className="text-lg font-bold text-white">{creature.name}</h3>
                                         <span className={`text-xs uppercase font-bold px-2 py-0.5 rounded border ${getElementColor(creature.element)}`}>
@@ -336,15 +337,15 @@ const BestiaryModal = ({ isOpen, onClose, onSummon }) => {
                 </div>
 
                 <div className="flex items-center gap-4 bg-[#0f0f0f] p-3 rounded border border-[#2a2a2a]">
-                    <div className="w-16 h-16 bg-black rounded flex items-center justify-center overflow-hidden border border-[#333]">
+                    <div className="w-16 h-16 bg-black rounded flex items-center justify-center overflow-hidden border border-[#333] bg-black/50">
                         {newMob.image ? <img src={newMob.image} className="w-full h-full object-cover" alt="New Mob"/> : <ImageIcon className="text-gray-600"/>}
                     </div>
                     <div>
                         <label className="cursor-pointer bg-[#2a2a2a] hover:bg-[#333] text-white px-3 py-1.5 rounded text-sm flex items-center gap-2">
-                            <ImageIcon size={16} /> Upload Imagem Padrão
+                            <ImageIcon size={16} /> Upload Imagem Padrão (PNG/JPG)
                             <input type="file" className="hidden" accept="image/*" onChange={handleNewMobImage} />
                         </label>
-                        <p className="text-[10px] text-gray-500 mt-1">Essa imagem será salva com o monstro.</p>
+                        <p className="text-[10px] text-gray-500 mt-1">Suporta transparência (PNG) e imagens grandes.</p>
                     </div>
                 </div>
 

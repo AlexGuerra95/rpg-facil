@@ -12,7 +12,8 @@ import {
   Dices, Map as MapIcon, Eye, EyeOff, Lock, Unlock, Copy, Check, Shield 
 } from 'lucide-react'; 
 import { toast } from 'sonner';
-import { doc, updateDoc, arrayUnion, onSnapshot } from 'firebase/firestore';
+// ADICIONADO: setDoc para salvar na subcoleção manualmente
+import { doc, updateDoc, arrayUnion, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '../services/firebase';
 import LevelUpModal from '../components/LevelUpModal';
 
@@ -206,7 +207,6 @@ const HandoutReceiver = ({ roomId, isHost, myUid, myCharacterId }) => {
     <div className="fixed inset-0 z-[100] bg-black/90 flex flex-col items-center justify-center p-4 animate-in fade-in duration-300">
         <div className="max-w-4xl w-full bg-[#1a1a1a] border border-[#2a2a2a] p-2 rounded-lg shadow-2xl flex flex-col items-center">
             <h3 className="text-white text-center mb-2 text-xl font-bold font-serif">{handout.title}</h3>
-            {/* CORREÇÃO AQUI: Removido bg-black/50, agora é transparente */}
             <img src={handout.url} alt="Handout" className="w-full h-auto max-h-[75vh] object-contain rounded"/>
             <div className="mt-4 flex justify-center gap-4 w-full">
                 {!isHost && <Button onClick={saveClue} className="bg-[#facc15] text-black font-bold hover:bg-[#eab308]"><Search className="w-4 h-4 mr-2" /> Salvar no Mural</Button>}
@@ -220,6 +220,7 @@ const HandoutReceiver = ({ roomId, isHost, myUid, myCharacterId }) => {
 // --- GAME ROOM ---
 const GameRoom = () => {
   const navigate = useNavigate();
+  // ADICIONADO: addMonster não é obrigatório aqui pois usamos a lógica manual abaixo para garantir compatibilidade
   const { currentRoom, isHost, leaveRoom, removePlayer, roomPlayers } = useGame();
   const { user, nickname } = useAuth();
 
@@ -231,7 +232,6 @@ const GameRoom = () => {
   const [showTutorial, setShowTutorial] = useState(false); 
   const [showDiceRoller, setShowDiceRoller] = useState(false); 
   
-  // RESTAURADO: Botão do Mapa como Modal
   const [showMapController, setShowMapController] = useState(false);
 
   const [clues, setClues] = useState([]);
@@ -293,8 +293,10 @@ const GameRoom = () => {
     }
   }, [myCharacterId, isHost, prevNex]);
 
-  // --- FUNÇÃO ATUALIZADA PARA ACEITAR NPC COM IMAGEM CUSTOM ---
+  // --- FUNÇÃO CORRIGIDA: INVOCAR NA SUBCOLEÇÃO ---
   const handleSummonCreature = async (creature, imageUrl) => {
+    if (!currentRoom?.id) return;
+
     try {
       const monsterId = `npc-${Date.now()}`;
       
@@ -315,13 +317,17 @@ const GameRoom = () => {
       if (creature.size === 'Enorme') tokenSize = 3;
       if (creature.size === 'Colossal') tokenSize = 4;
 
+      // Monta os dados completos
       const monsterData = { 
-          uid: monsterId, 
+          uid: monsterId, // UID como ID para o moveToken funcionar
           nickname: creature.name, 
           isHost: false, 
           isMonster: true, 
           tokenSize: tokenSize,
           avatar: finalAvatar, 
+          avatarPositionY: 20,
+          x: 50, // Nasce no centro
+          y: 50,
           conditions: [], 
           name: creature.name, 
           classId: 'Ameaça', 
@@ -330,10 +336,16 @@ const GameRoom = () => {
           attributes: creature.stats || { pv: 10, defense: 10, agi: 1, for: 1, int: 1, pre: 1, vig: 1 }, 
           stats: creature.stats || { pv: 10, defense: 10, agi: 1, for: 1, int: 1, pre: 1, vig: 1 }, 
           attacks: creature.attacks || [], 
-          description: creature.description || ''
+          description: creature.description || '',
+          // Campos para controle rápido no token
+          currentPv: creature.stats?.pv || 10,
+          maxPv: creature.stats?.pv || 10,
+          defense: creature.stats?.defense || 10
       };
 
-      await updateDoc(doc(db, 'rooms', currentRoom.id), { players: arrayUnion(monsterData) });
+      // CORREÇÃO CRÍTICA: Salva na subcoleção 'players', não no array da sala
+      await setDoc(doc(db, 'rooms', currentRoom.id, 'players', monsterId), monsterData);
+
       toast.success(`${creature.name} invocado!`); 
       setShowBestiary(false);
     } catch (error) { 
@@ -346,6 +358,7 @@ const GameRoom = () => {
 
   return (
     <div className="min-h-screen bg-[#050505] p-4 pb-20 md:pb-4">
+      {/* ... (O resto do return permanece idêntico) ... */}
       
       {/* HEADER PRINCIPAL */}
       <div className="flex flex-col xl:flex-row items-center justify-between mb-6 gap-4 bg-black p-3 rounded-xl border border-white/20 shadow-lg">

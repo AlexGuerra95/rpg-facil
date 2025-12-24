@@ -4,7 +4,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { 
   BookOpen, User, Shield, Crown, MousePointer2, Crosshair, 
   Zap, Sparkles, Package, Map, Camera, Lock, Users, Search, 
-  MessageSquare, Dices, Move, Music, FileText
+  MessageSquare, Dices, Move, Music, FileText, AlertTriangle, 
+  ArrowRight, Wrench, Skull, Eye
 } from 'lucide-react';
 
 const TutorialModal = ({ isOpen, onClose }) => {
@@ -20,7 +21,7 @@ const TutorialModal = ({ isOpen, onClose }) => {
                 </div>
                 <div>
                     <span className="block leading-none">Manual de Campo</span>
-                    <span className="text-[#555] text-xs font-sans font-normal uppercase tracking-widest">Guia Completo v3.0</span>
+                    <span className="text-[#555] text-xs font-sans font-normal uppercase tracking-widest">Protocolo v3.5 // Ordo Realitas</span>
                 </div>
             </DialogTitle>
         </DialogHeader>
@@ -31,20 +32,23 @@ const TutorialModal = ({ isOpen, onClose }) => {
                 {/* SIDEBAR DE NAVEGAÇÃO */}
                 <div className="md:w-72 bg-[#0f0f0f] border-r border-[#2a2a2a] p-4 overflow-y-auto">
                     <TabsList className="flex flex-col h-auto bg-transparent gap-2 w-full">
-                        <TabsTrigger value="inicio" className="w-full justify-start px-4 py-4 data-[state=active]:bg-[#2a2a2a] text-gray-400 data-[state=active]:text-white border border-transparent data-[state=active]:border-[#333] rounded-lg transition-all">
-                            <Shield size={18} className="mr-3 text-blue-400"/> Primeiros Passos
+                        <TabsTrigger value="inicio" className="w-full justify-start px-4 py-4 data-[state=active]:bg-[#2a2a2a] text-gray-400 data-[state=active]:text-white border border-transparent data-[state=active]:border-[#b91c1c]/50 rounded-lg transition-all">
+                            <Shield size={18} className="mr-3 text-blue-400"/> Protocolo Inicial
                         </TabsTrigger>
-                        <TabsTrigger value="ficha" className="w-full justify-start px-4 py-4 data-[state=active]:bg-[#2a2a2a] text-gray-400 data-[state=active]:text-white border border-transparent data-[state=active]:border-[#333] rounded-lg transition-all">
-                            <User size={18} className="mr-3 text-green-400"/> Gestão da Ficha
+                        <TabsTrigger value="ficha" className="w-full justify-start px-4 py-4 data-[state=active]:bg-[#2a2a2a] text-gray-400 data-[state=active]:text-white border border-transparent data-[state=active]:border-[#10b981]/50 rounded-lg transition-all">
+                            <User size={18} className="mr-3 text-green-400"/> Gestão do Agente
                         </TabsTrigger>
-                        <TabsTrigger value="mesa" className="w-full justify-start px-4 py-4 data-[state=active]:bg-[#2a2a2a] text-gray-400 data-[state=active]:text-white border border-transparent data-[state=active]:border-[#333] rounded-lg transition-all">
-                            <Map size={18} className="mr-3 text-[#facc15]"/> Mesa Tática & Chat
+                        <TabsTrigger value="inventario" className="w-full justify-start px-4 py-4 data-[state=active]:bg-[#2a2a2a] text-gray-400 data-[state=active]:text-white border border-transparent data-[state=active]:border-[#facc15]/50 rounded-lg transition-all">
+                            <Package size={18} className="mr-3 text-[#facc15]"/> Arsenal & Itens
                         </TabsTrigger>
-                        <TabsTrigger value="sistema" className="w-full justify-start px-4 py-4 data-[state=active]:bg-[#2a2a2a] text-gray-400 data-[state=active]:text-white border border-transparent data-[state=active]:border-[#333] rounded-lg transition-all">
-                            <Crosshair size={18} className="mr-3 text-red-500"/> Regras & Combate
+                        <TabsTrigger value="mesa" className="w-full justify-start px-4 py-4 data-[state=active]:bg-[#2a2a2a] text-gray-400 data-[state=active]:text-white border border-transparent data-[state=active]:border-blue-500/50 rounded-lg transition-all">
+                            <Map size={18} className="mr-3 text-blue-500"/> Mesa Tática
                         </TabsTrigger>
-                        <TabsTrigger value="mestre" className="w-full justify-start px-4 py-4 data-[state=active]:bg-[#2a2a2a] text-gray-400 data-[state=active]:text-white border border-transparent data-[state=active]:border-[#333] rounded-lg transition-all">
-                            <Crown size={18} className="mr-3 text-purple-500"/> Grimório do Mestre
+                        <TabsTrigger value="sistema" className="w-full justify-start px-4 py-4 data-[state=active]:bg-[#2a2a2a] text-gray-400 data-[state=active]:text-white border border-transparent data-[state=active]:border-red-500/50 rounded-lg transition-all">
+                            <Crosshair size={18} className="mr-3 text-red-500"/> Combate & Regras
+                        </TabsTrigger>
+                        <TabsTrigger value="mestre" className="w-full justify-start px-4 py-4 data-[state=active]:bg-[#2a2a2a] text-gray-400 data-[state=active]:text-white border border-transparent data-[state=active]:border-purple-500/50 rounded-lg transition-all">
+                            <Crown size={18} className="mr-3 text-purple-500"/> Área do Mestre
                         </TabsTrigger>
                     </TabsList>
                 </div>
@@ -56,24 +60,33 @@ const TutorialModal = ({ isOpen, onClose }) => {
                     <TabsContent value="inicio" className="space-y-8 mt-0 animate-in fade-in slide-in-from-bottom-4 duration-500">
                         <div>
                             <h3 className="text-3xl font-bold text-white mb-4 font-serif">Bem-vindo à Ordo Realitas</h3>
-                            <p className="text-lg leading-relaxed">
-                                O <strong>RPG FÁCIL</strong> é um VTT (Virtual Tabletop) moderno focado em agilidade e imersão para sistemas de investigação paranormal. 
-                                Diferente de fichas estáticas, aqui tudo está conectado: sua vida, seus itens e seus dados interagem em tempo real com o mestre e os outros jogadores.
+                            <p className="text-lg leading-relaxed text-gray-400">
+                                O <strong>RPG FÁCIL</strong> é um VTT focado em agilidade para investigação paranormal. 
+                                Diferente de planilhas estáticas, aqui sua vida, inventário e dados interagem em tempo real com a mesa.
                             </p>
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                            <div className="bg-[#0a0a0a] p-6 rounded-xl border border-[#333] hover:border-blue-500/30 transition-colors">
-                                <h4 className="text-white font-bold mb-2 flex items-center gap-2"><FileText className="text-blue-500"/> 1. Crie</h4>
-                                <p className="text-sm text-gray-400">Monte seu agente do zero ou carregue uma ficha existente. Recomendamos o <strong>Login com Google</strong> para não perder suas fichas.</p>
+                            <div className="bg-[#0a0a0a] p-6 rounded-xl border border-[#333] hover:border-blue-500/30 transition-colors group">
+                                <div className="bg-blue-900/20 w-12 h-12 rounded-full flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                                    <FileText className="text-blue-500"/>
+                                </div>
+                                <h4 className="text-white font-bold mb-2">1. Crie seu Agente</h4>
+                                <p className="text-sm text-gray-400">Classes, Trilhas e Origens automatizadas. O sistema calcula PV, PE e SAN baseado no seu NEX.</p>
                             </div>
-                            <div className="bg-[#0a0a0a] p-6 rounded-xl border border-[#333] hover:border-green-500/30 transition-colors">
-                                <h4 className="text-white font-bold mb-2 flex items-center gap-2"><Users className="text-green-500"/> 2. Conecte</h4>
-                                <p className="text-sm text-gray-400">Entre na sala usando o código fornecido pelo Mestre. Tudo é sincronizado via nuvem instantaneamente.</p>
+                            <div className="bg-[#0a0a0a] p-6 rounded-xl border border-[#333] hover:border-green-500/30 transition-colors group">
+                                <div className="bg-green-900/20 w-12 h-12 rounded-full flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                                    <Users className="text-green-500"/>
+                                </div>
+                                <h4 className="text-white font-bold mb-2">2. Conecte-se</h4>
+                                <p className="text-sm text-gray-400">Use o código da sala. Tudo é salvo na nuvem instantaneamente. Se cair, é só voltar.</p>
                             </div>
-                            <div className="bg-[#0a0a0a] p-6 rounded-xl border border-[#333] hover:border-red-500/30 transition-colors">
-                                <h4 className="text-white font-bold mb-2 flex items-center gap-2"><Dices className="text-red-500"/> 3. Jogue</h4>
-                                <p className="text-sm text-gray-400">Role dados, mova seu token no mapa e use habilidades com um clique. O sistema cuida da matemática.</p>
+                            <div className="bg-[#0a0a0a] p-6 rounded-xl border border-[#333] hover:border-red-500/30 transition-colors group">
+                                <div className="bg-red-900/20 w-12 h-12 rounded-full flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                                    <Dices className="text-red-500"/>
+                                </div>
+                                <h4 className="text-white font-bold mb-2">3. Investigue</h4>
+                                <p className="text-sm text-gray-400">Role dados com um clique, mova seu token no mapa e receba pistas (handouts) do mestre.</p>
                             </div>
                         </div>
                     </TabsContent>
@@ -82,44 +95,81 @@ const TutorialModal = ({ isOpen, onClose }) => {
                     <TabsContent value="ficha" className="space-y-8 mt-0 animate-in fade-in slide-in-from-bottom-4 duration-500">
                         <div>
                             <h3 className="text-2xl font-bold text-white mb-2 flex items-center gap-2"><User className="text-green-400"/> Gestão do Agente</h3>
-                            <p className="text-gray-400">Domine sua ficha e personalize seu avatar.</p>
+                            <p className="text-gray-400">Personalização visual e mecânica do seu personagem.</p>
                         </div>
 
-                        <div className="space-y-6">
-                            {/* Seção Foto */}
-                            <div className="border-l-4 border-blue-500 bg-[#0a101a] p-6 rounded-r-lg shadow-lg">
-                                <h4 className="text-white font-bold mb-2 flex items-center gap-2 text-lg"><Camera className="text-blue-400"/> Estúdio de Foto</h4>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {/* TOKEN STUDIO */}
+                            <div className="border border-[#2a2a2a] bg-[#0a0a0a] p-6 rounded-lg">
+                                <h4 className="text-white font-bold mb-3 flex items-center gap-2 text-lg"><Camera className="text-blue-400"/> Estúdio de Token</h4>
                                 <p className="text-sm text-gray-300 mb-4">
-                                    Sua foto não é apenas um quadrado na ficha. Ela vira seu token na mesa.
+                                    Sua foto de perfil vira seu token na mesa.
                                 </p>
-                                <ul className="list-disc list-inside text-sm text-gray-400 space-y-2">
-                                    <li>Clique no ícone de <strong>Câmera (📷)</strong> na sua foto.</li>
-                                    <li>Use os sliders para ajustar <strong>Zoom</strong>, <strong>Posição X</strong> e <strong>Posição Y</strong>.</li>
-                                    <li><strong>Dica Pro:</strong> Sua foto terá uma animação de respiração suave enquanto você estiver saudável.</li>
+                                <ul className="space-y-3 text-sm text-gray-400">
+                                    <li className="flex gap-2 bg-[#151515] p-2 rounded border border-[#2a2a2a]">
+                                        <Camera size={16} className="mt-0.5 text-blue-400"/>
+                                        <span>Clique no ícone de câmera na foto para abrir os controles de <strong>Zoom</strong> e <strong>Posição X/Y</strong>.</span>
+                                    </li>
+                                    <li className="flex gap-2 bg-[#151515] p-2 rounded border border-[#2a2a2a]">
+                                        <Sparkles size={16} className="mt-0.5 text-[#facc15]"/>
+                                        <span><strong>Dica:</strong> Use imagens PNG com fundo transparente para um token profissional. O sistema aceita imagens grandes e as comprime automaticamente.</span>
+                                    </li>
                                 </ul>
                             </div>
 
-                            {/* Grid Inventário e Rituais */}
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                <div className="bg-[#0a0a0a] p-5 rounded-xl border border-[#333]">
-                                    <strong className="text-green-400 block mb-3 flex items-center gap-2 text-lg"><Package/> Inventário Avançado</strong>
-                                    <ul className="space-y-2 text-sm text-gray-400">
-                                        <li className="flex gap-2"><span className="text-green-500 font-bold">✓</span> Patente e Crédito calculados automaticamente.</li>
-                                        <li className="flex gap-2"><span className="text-green-500 font-bold">✓</span> Limite de carga baseado na Força.</li>
-                                        <li className="flex gap-2"><span className="text-green-500 font-bold">✓</span> <strong>Equipar:</strong> Clique no Escudo/Mão para equipar. Apenas itens equipados somam na Defesa/RD.</li>
-                                        <li className="flex gap-2"><span className="text-green-500 font-bold">✓</span> <strong>Transferir:</strong> Use a seta (➡️) para enviar um item para a ficha de outro jogador na sala.</li>
-                                    </ul>
-                                </div>
+                            {/* PERÍCIAS E RITUAIS */}
+                            <div className="border border-[#2a2a2a] bg-[#0a0a0a] p-6 rounded-lg">
+                                <h4 className="text-white font-bold mb-3 flex items-center gap-2 text-lg"><Zap className="text-purple-400"/> Automação</h4>
+                                <ul className="space-y-2 text-sm text-gray-400">
+                                    <li className="flex gap-2"><ArrowRight size={14} className="mt-1"/> <strong>Perícias:</strong> O sistema trava se você tentar treinar mais perícias do que seu limite (Classe + INT).</li>
+                                    <li className="flex gap-2"><ArrowRight size={14} className="mt-1"/> <strong>Rituais:</strong> Ocultistas têm contagem automática de rituais conhecidos e círculos disponíveis por NEX.</li>
+                                    <li className="flex gap-2"><ArrowRight size={14} className="mt-1"/> <strong>Level Up:</strong> Quando o mestre subir seu NEX, um aviso aparecerá e seus PV/PE/SAN serão recalculados.</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </TabsContent>
 
-                                <div className="bg-[#0a0a0a] p-5 rounded-xl border border-[#333]">
-                                    <strong className="text-purple-400 block mb-3 flex items-center gap-2 text-lg"><Sparkles/> Rituais & Poderes</strong>
-                                    <ul className="space-y-2 text-sm text-gray-400">
-                                        <li className="flex gap-2"><span className="text-purple-500 font-bold">✓</span> Clique na varinha para conjurar.</li>
-                                        <li className="flex gap-2"><span className="text-purple-500 font-bold">✓</span> Escolha entre versão <strong>Normal</strong>, <strong>Discente</strong> ou <strong>Verdadeiro</strong>.</li>
-                                        <li className="flex gap-2"><span className="text-purple-500 font-bold">✓</span> O sistema desconta o PE e exibe o efeito completo no chat.</li>
-                                        <li className="flex gap-2"><span className="text-purple-500 font-bold">✓</span> Contagem automática de limite de perícias e rituais por NEX.</li>
-                                    </ul>
+                     {/* --- ABA INVENTÁRIO (NOVA) --- */}
+                     <TabsContent value="inventario" className="space-y-8 mt-0 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                        <div>
+                            <h3 className="text-2xl font-bold text-white mb-2 flex items-center gap-2"><Package className="text-[#facc15]"/> Arsenal e Logística</h3>
+                            <p className="text-gray-400">O sistema de inventário mais avançado da Ordem.</p>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div className="bg-[#0a0a0a] p-5 rounded-xl border border-[#333]">
+                                <strong className="text-white block mb-3 text-lg">Categorias & Patente</strong>
+                                <div className="space-y-3 text-sm text-gray-400">
+                                    <p>O sistema cruza sua Patente com os itens que você carrega:</p>
+                                    <div className="flex gap-2 my-2">
+                                        <span className="bg-[#151515] border border-[#333] px-2 py-1 rounded text-xs text-white">CAT I</span>
+                                        <span className="bg-[#151515] border border-[#333] px-2 py-1 rounded text-xs text-white">CAT II</span>
+                                        <span className="bg-[#151515] border border-[#333] px-2 py-1 rounded text-xs text-white">CAT III</span>
+                                    </div>
+                                    <p>Se você exceder o limite da sua patente, o número ficará <span className="text-red-500 font-bold">Vermelho</span>.</p>
+                                    <div className="bg-red-900/20 border border-red-900/50 p-2 rounded flex gap-2 mt-2">
+                                        <AlertTriangle className="text-red-500 w-4 h-4 shrink-0"/>
+                                        <span className="text-xs">Modificações aumentam a categoria da arma automaticamente. Fique atento!</span>
+                                    </div>
                                 </div>
+                            </div>
+
+                            <div className="bg-[#0a0a0a] p-5 rounded-xl border border-[#333]">
+                                <strong className="text-white block mb-3 text-lg">Ações de Item</strong>
+                                <ul className="space-y-3 text-sm text-gray-400">
+                                    <li className="flex items-center gap-2">
+                                        <Wrench className="text-[#facc15] w-4 h-4"/> 
+                                        <span><strong>Modificar:</strong> Clique na chave de boca para adicionar acessórios (Mira, Calibre Grosso, etc).</span>
+                                    </li>
+                                    <li className="flex items-center gap-2">
+                                        <ArrowRight className="text-blue-400 w-4 h-4"/> 
+                                        <span><strong>Transferir:</strong> Envie um item direto para o inventário de outro jogador na mesa.</span>
+                                    </li>
+                                    <li className="flex items-center gap-2">
+                                        <Shield className="text-green-400 w-4 h-4"/> 
+                                        <span><strong>Equipar:</strong> Itens só dão bônus de Defesa ou Perícia se estiverem equipados.</span>
+                                    </li>
+                                </ul>
                             </div>
                         </div>
                     </TabsContent>
@@ -127,46 +177,31 @@ const TutorialModal = ({ isOpen, onClose }) => {
                     {/* --- ABA MESA --- */}
                     <TabsContent value="mesa" className="space-y-8 mt-0 animate-in fade-in slide-in-from-bottom-4 duration-500">
                         <div>
-                            <h3 className="text-2xl font-bold text-white mb-2 flex items-center gap-2"><Map className="text-[#facc15]"/> Mesa Tática</h3>
-                            <p className="text-gray-400">Interação em tempo real no campo de batalha.</p>
+                            <h3 className="text-2xl font-bold text-white mb-2 flex items-center gap-2"><Map className="text-blue-500"/> Mesa Tática</h3>
+                            <p className="text-gray-400">Onde a investigação acontece.</p>
                         </div>
 
-                        <div className="grid grid-cols-1 gap-4">
+                        <div className="space-y-4">
                             <div className="bg-[#0f0f0f] p-4 rounded-lg flex gap-4 items-start border border-[#2a2a2a]">
-                                <div className="bg-[#facc15]/10 p-3 rounded-full"><MousePointer2 className="text-[#facc15]" size={24} /></div>
+                                <div className="bg-blue-500/10 p-3 rounded-full"><MousePointer2 className="text-blue-500" size={24} /></div>
                                 <div>
-                                    <strong className="text-white text-lg">Navegação Fluida</strong>
+                                    <strong className="text-white text-lg">Navegação</strong>
                                     <p className="text-sm text-gray-400 mt-1">
-                                        A mesa funciona como um mapa infinito.
-                                        <br/>• <strong>Zoom:</strong> Gire a roda do mouse para aproximar/afastar.
-                                        <br/>• <strong>Pan:</strong> Clique e segure em qualquer lugar vazio para arrastar a visão.
+                                        • <strong>Zoom:</strong> Roda do mouse.
+                                        <br/>• <strong>Pan (Arrastar Mapa):</strong> Clique e segure em qualquer área vazia.
+                                        <br/>• <strong>Mover Token:</strong> Arraste seu personagem. Todos veem o movimento em tempo real.
                                     </p>
                                 </div>
                             </div>
 
                             <div className="bg-[#0f0f0f] p-4 rounded-lg flex gap-4 items-start border border-[#2a2a2a]">
-                                <div className="bg-blue-500/10 p-3 rounded-full"><User className="text-blue-500" size={24} /></div>
+                                <div className="bg-yellow-500/10 p-3 rounded-full"><MessageSquare className="text-[#facc15]" size={24} /></div>
                                 <div>
-                                    <strong className="text-white text-lg">Tokens (Moedas)</strong>
+                                    <strong className="text-white text-lg">Comunicação</strong>
                                     <p className="text-sm text-gray-400 mt-1">
-                                        Seu personagem é representado por um token circular (moeda) na mesa.
-                                        <br/>• <strong>Tamanho Constante:</strong> O token ajusta sua escala automaticamente. Ao dar zoom no mapa, o token não vira um gigante pixelado.
-                                        <br/>• <strong>Mover:</strong> Arraste para posicionar. A movimentação é sincronizada para todos.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
-                                <div className="bg-[#0f0f0f] p-4 rounded-lg border border-[#2a2a2a]">
-                                    <strong className="text-white flex items-center gap-2 mb-2"><MessageSquare size={16}/> Chat & Sussurros</strong>
-                                    <p className="text-xs text-gray-400">
-                                        O chat é integrado. Para enviar uma mensagem privada, selecione o nome do jogador na caixa de seleção "Enviar para". Sua foto aparecerá ao lado da mensagem.
-                                    </p>
-                                </div>
-                                <div className="bg-[#0f0f0f] p-4 rounded-lg border border-[#2a2a2a]">
-                                    <strong className="text-white flex items-center gap-2 mb-2"><Dices size={16}/> Bandeja de Dados</strong>
-                                    <p className="text-xs text-gray-400">
-                                        Precisa rolar algo fora da ficha (ex: 2d8 de dano mental)? Clique no botão <strong>"Dados"</strong> no topo da tela para abrir a bandeja manual.
+                                        • <strong>Chat Público:</strong> Mensagens visíveis para todos.
+                                        <br/>• <strong>Sussurro:</strong> Selecione um jogador no dropdown "Enviar para". Sua foto aparecerá ao lado da mensagem privada.
+                                        <br/>• <strong>Dados Manuais:</strong> Use o botão <Dices className="inline w-3 h-3"/> no topo para rolagens avulsas.
                                     </p>
                                 </div>
                             </div>
@@ -177,40 +212,38 @@ const TutorialModal = ({ isOpen, onClose }) => {
                     <TabsContent value="sistema" className="space-y-8 mt-0 animate-in fade-in slide-in-from-bottom-4 duration-500">
                         <div>
                             <h3 className="text-2xl font-bold text-white mb-2 flex items-center gap-2"><Crosshair className="text-red-500"/> O Sistema é o Juiz</h3>
-                            <p className="text-gray-400">Como a automação ajuda seu jogo.</p>
+                            <p className="text-gray-400">Deixe a matemática com a gente.</p>
                         </div>
 
                         <div className="space-y-4">
                             <div className="border border-red-900/40 bg-[#1a0505] p-5 rounded-lg">
-                                <h4 className="text-red-400 font-bold mb-2 text-lg">Penalidades Automáticas</h4>
+                                <h4 className="text-red-400 font-bold mb-2 text-lg">Combate 1-Clique</h4>
                                 <p className="text-sm text-gray-300 mb-3">
-                                    O sistema lê suas condições e status para ajustar os dados:
+                                    Não perca tempo somando dados.
                                 </p>
-                                <ul className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs text-gray-400">
-                                    <li className="bg-black/20 p-2 rounded">🤕 <strong>Fraco:</strong> -1 dado em testes físicos.</li>
-                                    <li className="bg-black/20 p-2 rounded">🤢 <strong>Debilitado:</strong> -2 dados em testes físicos.</li>
-                                    <li className="bg-black/20 p-2 rounded">😨 <strong>Abalado:</strong> -1 dado em testes mentais.</li>
-                                    <li className="bg-black/20 p-2 rounded">🏋️ <strong>Sobrepeso:</strong> -2 dados em testes físicos se passar da carga.</li>
+                                <ul className="list-disc list-inside text-sm text-gray-400 space-y-2">
+                                    <li>Vá na aba <strong>Armas</strong>.</li>
+                                    <li>Clique no botão <strong>ATACAR</strong>.</li>
+                                    <li>O sistema rola o acerto (D20 + Perícia + Bônus) e mostra o Dano e o Crítico no chat automaticamente.</li>
                                 </ul>
                             </div>
 
-                            <div className="border border-blue-900/40 bg-[#0a101a] p-5 rounded-lg">
-                                <h4 className="text-blue-400 font-bold mb-2 flex items-center gap-2 text-lg"><Dices/> Combate 1-Clique</h4>
-                                <p className="text-sm text-gray-300">
-                                    Na aba Armas, clique no botão <strong>ATACAR</strong>. O sistema:
-                                    <br/>1. Verifica se a arma usa Luta ou Pontaria.
-                                    <br/>2. Soma seus bônus, buffs e subtrai penalidades.
-                                    <br/>3. Rola o acerto e calcula o crítico automaticamente.
-                                    <br/>4. Exibe o dano base e o tipo de dano no chat.
-                                </p>
-                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="border border-[#333] bg-[#0f0f0f] p-4 rounded-lg">
+                                    <strong className="text-white mb-2 block">Condições Automáticas</strong>
+                                    <p className="text-xs text-gray-400 mb-2">Se você marcar uma condição na sua ficha, o sistema ajusta seus dados:</p>
+                                    <div className="flex flex-wrap gap-2 text-[10px] uppercase font-bold">
+                                        <span className="bg-red-900/30 text-red-400 px-2 py-1 rounded border border-red-900">Fraco (-1 Dado)</span>
+                                        <span className="bg-purple-900/30 text-purple-400 px-2 py-1 rounded border border-purple-900">Abalado (-1 Mental)</span>
+                                    </div>
+                                </div>
 
-                            <div className="border border-yellow-900/40 bg-[#1a1005] p-5 rounded-lg">
-                                <h4 className="text-yellow-400 font-bold mb-2 flex items-center gap-2 text-lg"><Zap/> Buffs Temporários</h4>
-                                <p className="text-sm text-gray-300">
-                                    Clicou no ícone de <strong>Raio (⚡)</strong>? Use isso para adicionar efeitos que não estão na ficha base.
-                                    <br/>Ex: <em>"Ritual de Ódio: +2 em Ataque"</em> ou <em>"Colete Temporário: +5 RD Físico"</em>.
-                                </p>
+                                <div className="border border-[#333] bg-[#0f0f0f] p-4 rounded-lg">
+                                    <strong className="text-white mb-2 block flex items-center gap-2"><Zap size={14} className="text-yellow-500"/> Buffs Temporários</strong>
+                                    <p className="text-xs text-gray-400">
+                                        Use o botão de Raio na ficha para adicionar bônus temporários (ex: <em>"Ritual de Ódio: +2 Ataque"</em>).
+                                    </p>
+                                </div>
                             </div>
                         </div>
                     </TabsContent>
@@ -219,49 +252,49 @@ const TutorialModal = ({ isOpen, onClose }) => {
                     <TabsContent value="mestre" className="space-y-8 mt-0 animate-in fade-in slide-in-from-bottom-4 duration-500">
                         <div>
                             <h3 className="text-2xl font-bold text-purple-500 mb-2 flex items-center gap-2"><Crown/> Ferramentas do Narrador</h3>
-                            <p className="text-gray-400">Recursos exclusivos para quem narra.</p>
+                            <p className="text-gray-400">Poder absoluto sobre a realidade.</p>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {/* Bestiário */}
                             <div className="bg-[#0a0a0a] p-4 rounded border border-[#333] hover:border-purple-500/30 transition-colors">
-                                <h4 className="text-white font-bold mb-2 flex items-center gap-2"><Lock size={16}/> Sala Segura</h4>
+                                <h4 className="text-white font-bold mb-2 flex items-center gap-2"><Skull size={16} className="text-red-400"/> Bestiário & Ameaças</h4>
+                                <p className="text-xs text-gray-400 mb-2">
+                                    Invoque monstros prontos ou crie os seus.
+                                </p>
+                                <ul className="text-xs text-gray-500 list-disc list-inside">
+                                    <li>Tokens de monstros têm status ocultos dos players.</li>
+                                    <li>Suporte para upload de imagens próprias (compressão automática).</li>
+                                    <li>Monstros podem ser movidos e têm vida própria.</li>
+                                </ul>
+                            </div>
+
+                            {/* Mapa */}
+                            <div className="bg-[#0a0a0a] p-4 rounded border border-[#333] hover:border-purple-500/30 transition-colors">
+                                <h4 className="text-white font-bold mb-2 flex items-center gap-2"><Map size={16} className="text-blue-400"/> Controle de Mapa</h4>
+                                <p className="text-xs text-gray-400 mb-2">
+                                    Altere o cenário em tempo real.
+                                </p>
+                                <ul className="text-xs text-gray-500 list-disc list-inside">
+                                    <li>Cole a URL de qualquer imagem para mudar o chão.</li>
+                                    <li>Ligue/Desligue o Grid e ajuste a cor das linhas.</li>
+                                    <li>Ajuste a escala (tamanho dos quadrados) para tokens gigantes.</li>
+                                </ul>
+                            </div>
+
+                            {/* Handouts */}
+                            <div className="bg-[#0a0a0a] p-4 rounded border border-[#333] hover:border-purple-500/30 transition-colors">
+                                <h4 className="text-white font-bold mb-2 flex items-center gap-2"><Search size={16} className="text-yellow-400"/> Handouts (Pistas)</h4>
                                 <p className="text-xs text-gray-400">
-                                    Use o <strong>Cadeado</strong> no topo da tela para trancar a sessão e impedir novos jogadores. Ideal para streamers.
+                                    Envie imagens para a tela de todos ou para jogadores específicos. Eles podem salvar no mural pessoal.
                                 </p>
                             </div>
 
+                            {/* Segurança */}
                             <div className="bg-[#0a0a0a] p-4 rounded border border-[#333] hover:border-purple-500/30 transition-colors">
-                                <h4 className="text-white font-bold mb-2 flex items-center gap-2"><Map size={16}/> Mapa Tático</h4>
+                                <h4 className="text-white font-bold mb-2 flex items-center gap-2"><Lock size={16} className="text-green-400"/> Sala Segura</h4>
                                 <p className="text-xs text-gray-400">
-                                    Use o botão <strong>Mapa</strong> para colar o link de uma imagem da web. Você pode ligar/desligar o Grid e ajustar a cor das linhas.
-                                </p>
-                            </div>
-
-                            <div className="bg-[#0a0a0a] p-4 rounded border border-[#333] hover:border-purple-500/30 transition-colors">
-                                <h4 className="text-white font-bold mb-2 flex items-center gap-2"><Move size={16}/> Tokens & Monstros</h4>
-                                <p className="text-xs text-gray-400">
-                                    Adicione tokens de monstros (Bestiário). Clique com o botão direito (ou pressione) em um token para <strong>Mudar o Tamanho</strong> ou <strong>Ocultar</strong> dos jogadores.
-                                </p>
-                            </div>
-                            
-                             <div className="bg-[#0a0a0a] p-4 rounded border border-[#333] hover:border-purple-500/30 transition-colors">
-                                <h4 className="text-white font-bold mb-2 flex items-center gap-2"><Music size={16}/> DJ & Áudio</h4>
-                                <p className="text-xs text-gray-400">
-                                    O Player de Áudio permite tocar músicas do Youtube ou arquivos locais. Todos na sala ouvem em sincronia.
-                                </p>
-                            </div>
-
-                            <div className="bg-[#0a0a0a] p-4 rounded border border-[#333] hover:border-purple-500/30 transition-colors">
-                                <h4 className="text-white font-bold mb-2 flex items-center gap-2"><Search size={16}/> Handouts (Pistas)</h4>
-                                <p className="text-xs text-gray-400">
-                                    Envie imagens para a tela de todos. Os jogadores podem clicar em "Salvar" para guardar a pista no Mural pessoal deles.
-                                </p>
-                            </div>
-
-                            <div className="bg-[#0a0a0a] p-4 rounded border border-[#333] hover:border-purple-500/30 transition-colors">
-                                <h4 className="text-white font-bold mb-2 flex items-center gap-2"><Zap size={16}/> Level Up</h4>
-                                <p className="text-xs text-gray-400">
-                                    No painel vermelho (dentro da ficha de um jogador), altere o NEX dele. Isso dispara um aviso épico de "LEVEL UP" na tela do jogador.
+                                    Use o cadeado no topo para trancar a sala. Ninguém entra, ideal para proteger a sessão de invasores.
                                 </p>
                             </div>
                         </div>
