@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useGame } from '../contexts/GameContext';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Button } from '../components/ui/button';
-import { ArrowLeft, Edit, Loader2, FileText } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../components/ui/dialog';
+import { ArrowLeft, Edit, Loader2, FileText, Trash2, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 
 // PDF
@@ -20,12 +21,41 @@ import { calculateDerivedStats, getPatentData, getPowerLimit } from '../utils/ca
 
 const CharacterList = () => {
   const navigate = useNavigate();
-  const { loadCharacters, characters } = useGame();
+  const { loadCharacters, characters, deleteCharacter } = useGame();
   const [downloadingId, setDownloadingId] = useState(null);
+  
+  // Estado para o modal de confirmação de deleção
+  const [deleteModal, setDeleteModal] = useState({ open: false, character: null });
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     loadCharacters();
   }, []);
+
+  // ============================================================
+  // FUNÇÃO DE DELETAR FICHA
+  // ============================================================
+  const handleDeleteClick = (char, e) => {
+    e.stopPropagation();
+    setDeleteModal({ open: true, character: char });
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteModal.character) return;
+    
+    setIsDeleting(true);
+    try {
+      await deleteCharacter(deleteModal.character.id);
+      toast.success(`Ficha "${deleteModal.character.name}" deletada com sucesso!`);
+      setDeleteModal({ open: false, character: null });
+      loadCharacters(); // Recarrega a lista
+    } catch (error) {
+      console.error("Erro ao deletar:", error);
+      toast.error("Erro ao deletar ficha.");
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   // ============================================================
   // FUNÇÃO QUE GERA O HTML DE CADA PÁGINA (TEMA ESCURO)
@@ -162,33 +192,27 @@ const CharacterList = () => {
       `;
     }
 
-    // ========== PÁGINA 2 - HABILIDADES (CORRIGIDA) ==========
+    // ========== PÁGINA 2 - HABILIDADES ==========
     if (pageNum === 2) {
-      // 1. Habilidades de Classe (automáticas por NEX)
       const classAbilities = (CLASS_ABILITIES?.[char.classId] || [])
         .filter(ab => (char.nex || 5) >= (ab.nex || 0));
 
-      // 2. Habilidades de Trilha (automáticas por NEX)
       const trailKey = char.trail ? char.trail.toLowerCase() : null;
       const trailAbilities = trailKey && CLASS_ABILITIES?.[trailKey]
         ? CLASS_ABILITIES[trailKey].filter(ab => (char.nex || 5) >= (ab.nex || 0))
         : [];
 
-      // 3. Poderes de Classe escolhidos (da lista POWERS, filtrado por class === classId)
       const chosenClassPowers = (char.powers || [])
         .map(id => POWERS?.find(p => p.id === id))
         .filter(p => p && p.class === char.classId);
 
-      // 4. Habilidades Customizadas
       const customAbilities = char.customClassAbilities || [];
 
-      // 5. Habilidade de Origem
       const originPower = origin.powerName ? {
         name: origin.powerName,
         description: origin.powerDescription
       } : null;
 
-      // Gera HTML das habilidades de classe
       const classAbilitiesHtml = classAbilities.length > 0 
         ? classAbilities.map(ab => `
             <div style="margin-bottom:12px;padding:12px;background:#0f0f0f;border:1px solid #2a2a2a;border-left:4px solid #3b82f6;border-radius:0 8px 8px 0;">
@@ -204,7 +228,6 @@ const CharacterList = () => {
           `).join('')
         : '<p style="color:#555;font-size:11px;font-style:italic;">Nenhuma habilidade de classe desbloqueada.</p>';
 
-      // Gera HTML das habilidades de trilha
       const trailAbilitiesHtml = trailAbilities.length > 0
         ? `
           <div style="${sectionTitleStyle}">
@@ -225,7 +248,6 @@ const CharacterList = () => {
         `
         : '';
 
-      // Gera HTML da habilidade de origem
       const originHtml = originPower
         ? `
           <div style="${sectionTitleStyle}">
@@ -238,7 +260,6 @@ const CharacterList = () => {
         `
         : '';
 
-      // Gera HTML dos poderes de classe escolhidos
       const classPowersHtml = chosenClassPowers.length > 0
         ? `
           <div style="${sectionTitleStyle}">
@@ -254,7 +275,6 @@ const CharacterList = () => {
         `
         : '';
 
-      // Gera HTML das habilidades customizadas
       const customHtml = customAbilities.length > 0
         ? `
           <div style="${sectionTitleStyle}">
@@ -334,15 +354,13 @@ const CharacterList = () => {
       `;
     }
 
-    // ========== PÁGINA 4 - PODERES PARANORMAIS (CORRIGIDA) ==========
+    // ========== PÁGINA 4 - PODERES ==========
     if (pageNum === 4) {
-      // Pega TODOS os poderes escolhidos pelo personagem
       const allChosenPowerIds = char.powers || [];
       
-      // Busca os objetos completos dos poderes
       const allChosenPowers = allChosenPowerIds
         .map(id => POWERS?.find(p => p.id === id))
-        .filter(p => p); // Remove undefined
+        .filter(p => p);
 
       const getElementColor = (element) => {
         if (!element) return { border: '#666', text: '#999', bg: 'rgba(100,100,100,0.1)' };
@@ -516,7 +534,6 @@ const CharacterList = () => {
       for (let page = 1; page <= 6; page++) {
         toast.loading(`Página ${page}/6...`, { id: 'pdf-progress' });
 
-        // Cria container fora da tela
         container = document.createElement('div');
         container.id = 'pdf-temp-container';
         container.style.cssText = `
@@ -529,10 +546,8 @@ const CharacterList = () => {
         container.innerHTML = generatePageHTML(char, page);
         document.body.appendChild(container);
 
-        // Aguarda renderização
         await new Promise(r => setTimeout(r, 150));
 
-        // Captura
         const element = container.firstElementChild;
         if (!element) throw new Error(`Elemento da página ${page} não encontrado`);
 
@@ -544,13 +559,11 @@ const CharacterList = () => {
           logging: false,
         });
 
-        // Remove container
         if (container && document.body.contains(container)) {
           document.body.removeChild(container);
           container = null;
         }
 
-        // Adiciona página ao PDF
         const imgData = canvas.toDataURL('image/jpeg', 0.92);
         
         if (page > 1) {
@@ -560,7 +573,6 @@ const CharacterList = () => {
         pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
       }
 
-      // Salva o PDF
       toast.dismiss('pdf-progress');
       pdf.save(`${char.name || 'Ficha'}_Completa.pdf`);
       toast.success("PDF baixado com sucesso! 🎉");
@@ -570,7 +582,6 @@ const CharacterList = () => {
       toast.dismiss('pdf-progress');
       toast.error(`Erro: ${error.message || 'Falha ao gerar PDF'}`);
     } finally {
-      // Sempre limpa o container
       if (container && document.body.contains(container)) {
         document.body.removeChild(container);
       }
@@ -648,7 +659,8 @@ const CharacterList = () => {
                         </div>
                       </div>
                       
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1">
+                        {/* Botão PDF */}
                         <Button 
                           variant="ghost" 
                           size="icon"
@@ -663,6 +675,8 @@ const CharacterList = () => {
                             <FileText className="w-5 h-5" />
                           )}
                         </Button>
+                        
+                        {/* Botão Editar */}
                         <Button 
                           variant="ghost" 
                           size="icon" 
@@ -671,8 +685,20 @@ const CharacterList = () => {
                             e.stopPropagation();
                             navigate(`/character/${char.id}`);
                           }}
+                          title="Editar Ficha"
                         >
                           <Edit className="w-5 h-5" />
+                        </Button>
+
+                        {/* Botão Deletar */}
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          className="text-gray-400 hover:text-red-500 hover:bg-red-500/10"
+                          onClick={(e) => handleDeleteClick(char, e)}
+                          title="Deletar Ficha"
+                        >
+                          <Trash2 className="w-5 h-5" />
                         </Button>
                       </div>
                     </CardContent>
@@ -683,6 +709,68 @@ const CharacterList = () => {
           </CardContent>
         </Card>
       </div>
+
+      {/* ============================================================ */}
+      {/* MODAL DE CONFIRMAÇÃO DE DELEÇÃO */}
+      {/* ============================================================ */}
+      <Dialog open={deleteModal.open} onOpenChange={(open) => setDeleteModal({ open, character: null })}>
+        <DialogContent className="bg-[#1a1a1a] border-[#2a2a2a] max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-white flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-red-500" />
+              Confirmar Exclusão
+            </DialogTitle>
+            <DialogDescription className="text-gray-400">
+              Esta ação não pode ser desfeita.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="py-4">
+            <p className="text-white text-center">
+              Tem certeza que deseja deletar a ficha
+            </p>
+            <p className="text-[#b91c1c] font-bold text-center text-xl mt-2">
+              "{deleteModal.character?.name || 'Sem Nome'}"?
+            </p>
+            
+            {deleteModal.character && (
+              <div className="mt-4 p-3 bg-[#0f0f0f] rounded border border-[#2a2a2a] text-center">
+                <p className="text-sm text-gray-400">
+                  {deleteModal.character.classId} | {deleteModal.character.originId} | NEX {deleteModal.character.nex}%
+                </p>
+              </div>
+            )}
+          </div>
+
+          <div className="flex gap-3 justify-end">
+            <Button
+              variant="outline"
+              onClick={() => setDeleteModal({ open: false, character: null })}
+              className="bg-[#0f0f0f] border-[#2a2a2a] text-white hover:bg-[#1a1a1a]"
+              disabled={isDeleting}
+            >
+              Cancelar
+            </Button>
+            <Button
+              onClick={confirmDelete}
+              disabled={isDeleting}
+              className="bg-red-600 hover:bg-red-700 text-white"
+            >
+              {isDeleting ? (
+                <>
+                  <Loader2 className="animate-spin w-4 h-4 mr-2" />
+                  Deletando...
+                </>
+              ) : (
+                <>
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  Deletar Ficha
+                </>
+              )}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
