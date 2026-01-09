@@ -145,6 +145,7 @@ const TutorialModal = ({ isOpen, onClose }) => {
                                         <span className="bg-[#151515] border border-[#333] px-2 py-1 rounded text-xs text-white">CAT I</span>
                                         <span className="bg-[#151515] border border-[#333] px-2 py-1 rounded text-xs text-white">CAT II</span>
                                         <span className="bg-[#151515] border border-[#333] px-2 py-1 rounded text-xs text-white">CAT III</span>
+                                        <span className="bg-[#151515] border border-[#333] px-2 py-1 rounded text-xs text-white">CAT IV</span>
                                     </div>
                                     <p>Se você exceder o limite da sua patente, o número ficará <span className="text-red-500 font-bold">Vermelho</span>.</p>
                                     <div className="bg-red-900/20 border border-red-900/50 p-2 rounded flex gap-2 mt-2">
@@ -264,7 +265,7 @@ const TutorialModal = ({ isOpen, onClose }) => {
                                 </p>
                                 <ul className="text-xs text-gray-500 list-disc list-inside">
                                     <li>Tokens de monstros têm status ocultos dos players.</li>
-                                    <li>Suporte para upload de imagens próprias (compressão automática).</li>
+                                    <li>Suporte para upload de imagens próprias.</li>
                                     <li>Monstros podem ser movidos e têm vida própria.</li>
                                 </ul>
                             </div>
@@ -286,8 +287,13 @@ const TutorialModal = ({ isOpen, onClose }) => {
                             <div className="bg-[#0a0a0a] p-4 rounded border border-[#333] hover:border-purple-500/30 transition-colors">
                                 <h4 className="text-white font-bold mb-2 flex items-center gap-2"><Search size={16} className="text-yellow-400"/> Handouts (Pistas)</h4>
                                 <p className="text-xs text-gray-400">
-                                    Envie imagens para a tela de todos ou para jogadores específicos. Eles podem salvar no mural pessoal.
+                                    Envie imagens para a tela de todos.
                                 </p>
+                                <ul className="text-xs text-gray-500 list-disc list-inside">
+                                    <li><strong>Infinito:</strong> Sem limite de peso. Envie quantas imagens quiser.</li>
+                                    <li><strong>Upload:</strong> Envie arquivos direto do seu PC.</li>
+                                    <li><strong>Mural:</strong> Jogadores podem salvar pistas na ficha.</li>
+                                </ul>
                             </div>
 
                             {/* Segurança */}

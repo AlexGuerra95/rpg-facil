@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { db } from '../services/firebase';
-import { doc, onSnapshot, updateDoc, increment } from 'firebase/firestore';
+import { doc, onSnapshot, updateDoc, increment, getDoc } from 'firebase/firestore';
 import { Card } from './ui/card';
 import { StatControl } from './StatControl'; 
 import { 
@@ -24,6 +24,7 @@ import { CLASSES } from '../data/classes';
 import { ASSETS } from '../utils/assets'; 
 import ConditionBadges from './ConditionBadges';
 import { useGame } from '../contexts/GameContext';
+import { useAuth } from '../contexts/AuthContext'; // Importando Auth
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog'; 
 import { Button } from './ui/button'; 
@@ -49,7 +50,9 @@ const TabTrigger = ({ active, id, onClick, icon: Icon, label }) => (
 );
 
 const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isGM = false }) => {
-  const { sendChatMessage } = useGame();
+  const { sendChatMessage, currentRoom, roomPlayers } = useGame(); // Pegando contexto da sala
+  const { user } = useAuth(); // Pegando usuário logado
+  
   const [character, setCharacter] = useState(null);
   const [activeTab, setActiveTab] = useState('geral');
   const [currentStats, setCurrentStats] = useState({ pv: 0, pe: 0, san: 0 });
@@ -62,53 +65,79 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
   const powerAudioRef = useRef(null);
   const wasPowerActiveRef = useRef(false);
 
+  // --- CARREGAMENTO INTELIGENTE DE DADOS ---
   useEffect(() => {
+    // 1. Se veio dados iniciais (Ex: Monstro ou Preview), usa eles
     if (initialData) {
-        setCharacter(initialData);
-        const stats = initialData.stats || {};
-        setCurrentStats({ pv: stats.pv || 0, pe: stats.pe || 0, san: stats.san || 0 });
+        setupCharacterData(initialData);
         return;
     }
+
     if (!characterId) return;
+
+    // 2. Se estamos numa sala, tentamos carregar DA SALA primeiro (Sincronia VTT)
+    if (currentRoom?.id) {
+        const roomPlayer = roomPlayers.find(p => p.characterId === characterId || p.uid === characterId);
+        if (roomPlayer) {
+            // Achei o player na sala! Uso esses dados pois são os mais atuais no jogo
+            setupCharacterData({ ...roomPlayer, id: characterId });
+            // Não dou return aqui porque ainda quero ouvir mudanças do banco se necessário,
+            // mas num cenário ideal, ouviríamos apenas a sala.
+            // Para simplificar, vamos deixar o onSnapshot abaixo rodar como backup ou para sincronia reversa.
+        }
+    }
+
+    // 3. Listener do Banco de Dados (Backup e Persistência)
     const charRef = doc(db, 'characters', characterId);
     const unsubscribe = onSnapshot(charRef, (snapshot) => {
       if (snapshot.exists()) {
         const rawData = snapshot.data();
-        const data = { 
-            id: snapshot.id, 
-            ...rawData,
-            attributes: rawData.attributes || { agi: 1, for: 1, int: 1, pre: 1, vig: 1 },
-            trainedSkills: rawData.trainedSkills || {},
-            inventory: rawData.inventory || [],
-            rituals: rawData.rituals || [],
-            powers: rawData.powers || [],
-            conditions: rawData.conditions || [],
-            buffs: rawData.buffs || [],
-            avatarPositionX: rawData.avatarPositionX || 50,
-            avatarPositionY: rawData.avatarPositionY || 20,
-            avatarScale: rawData.avatarScale || 1,
-            profilePictureTransform: rawData.profilePictureTransform || '',
-            affinity: rawData.affinity || null,
-            patent: rawData.patent || null 
-        };
         
-        if (prevNex !== null && data.nex > prevNex) {
-            setShowLevelUp(true);
-        }
-        setPrevNex(data.nex);
-
-        setCharacter(data);
-        const derived = calculateDerivedStats(data);
-        setCurrentStats({
-          pv: data.currentPV !== undefined ? data.currentPV : derived.pv,
-          pe: data.currentPE !== undefined ? data.currentPE : derived.pe,
-          san: data.currentSAN !== undefined ? data.currentSAN : derived.san
-        });
+        // Se eu já carreguei dados da sala e eles são mais recentes (ex: posição X/Y), 
+        // preciso ter cuidado para não sobrescrever com dados velhos do banco.
+        // Mas como vamos implementar o "Salvar Duplo", o banco deve estar atualizado.
+        
+        setupCharacterData({ id: snapshot.id, ...rawData });
       }
     });
     return unsubscribe;
-  }, [characterId, initialData]);
+  }, [characterId, initialData, currentRoom?.id, roomPlayers]); // Recarrega se a sala mudar
 
+  // Helper para formatar os dados ao carregar
+  const setupCharacterData = (data) => {
+      const formatted = { 
+            id: data.id, 
+            ...data,
+            attributes: data.attributes || { agi: 1, for: 1, int: 1, pre: 1, vig: 1 },
+            trainedSkills: data.trainedSkills || {},
+            inventory: data.inventory || [],
+            rituals: data.rituals || [],
+            powers: data.powers || [],
+            conditions: data.conditions || [],
+            buffs: data.buffs || [],
+            avatarPositionX: data.avatarPositionX || 50,
+            avatarPositionY: data.avatarPositionY || 20,
+            avatarScale: data.avatarScale || 1,
+            profilePictureTransform: data.profilePictureTransform || '',
+            affinity: data.affinity || null,
+            patent: data.patent || null 
+      };
+
+      if (prevNex !== null && formatted.nex > prevNex) {
+          setShowLevelUp(true);
+      }
+      setPrevNex(formatted.nex);
+
+      setCharacter(formatted);
+      const derived = calculateDerivedStats(formatted);
+      setCurrentStats({
+          pv: formatted.currentPV !== undefined ? formatted.currentPV : derived.pv,
+          pe: formatted.currentPE !== undefined ? formatted.currentPE : derived.pe,
+          san: formatted.currentSAN !== undefined ? formatted.currentSAN : derived.san
+      });
+  };
+
+  // Efeito de Áudio do Poder
   useEffect(() => {
     const isActive = character?.specialPower?.isActive;
     const element = character?.specialPower?.element;
@@ -129,62 +158,101 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
     return () => { if (powerAudioRef.current) powerAudioRef.current.pause(); };
   }, [character?.specialPower?.isActive, character?.specialPower?.element]);
 
-  const handleStatChange = async (stat, value) => {
+  // --- FUNÇÃO CENTRAL DE SALVAMENTO (DUAL SAVE) ---
+  const handleDualSave = async (updates) => {
     if ((readOnly && !isGM) || !characterId) return;
+
+    // 1. Atualiza Interface Local (Optimistic UI)
+    const updatedChar = { ...character, ...updates };
+    setCharacter(updatedChar);
+
+    // Se houver atualização de status, reflete nos estados locais
+    if (updates.currentPV !== undefined) setCurrentStats(p => ({ ...p, pv: updates.currentPV }));
+    if (updates.currentPE !== undefined) setCurrentStats(p => ({ ...p, pe: updates.currentPE }));
+    if (updates.currentSAN !== undefined) setCurrentStats(p => ({ ...p, san: updates.currentSAN }));
+
+    try {
+        const promises = [];
+
+        // 2. Atualiza na SALA (Se estiver jogando) - Isso faz o item aparecer na mesa!
+        if (currentRoom?.id) {
+            // Descobre o UID do alvo na sala
+            let targetUid = null;
+            
+            // Se sou eu mesmo
+            if (user?.uid && (character.ownerUid === user.uid || !character.ownerUid)) {
+                targetUid = user.uid;
+            } 
+            // Se sou GM editando alguém
+            else if (isGM) {
+                const playerInRoom = roomPlayers.find(p => p.characterId === characterId || p.uid === characterId);
+                if (playerInRoom) targetUid = playerInRoom.uid;
+            }
+
+            if (targetUid) {
+                const roomPlayerRef = doc(db, 'rooms', currentRoom.id, 'players', targetUid);
+                promises.push(updateDoc(roomPlayerRef, updates));
+            }
+        }
+
+        // 3. Atualiza no BANCO DE DADOS (Persistência) - A menos que seja um monstro temporário
+        if (!initialData) { // Se não for dados iniciais estáticos (monstro do bestiário não salvo)
+            const charRef = doc(db, 'characters', characterId);
+            promises.push(updateDoc(charRef, updates));
+        }
+
+        await Promise.all(promises);
+
+    } catch (error) {
+        console.error("Erro ao salvar:", error);
+        toast.error("Erro de sincronização.");
+    }
+  };
+
+  // Handlers Refatorados para usar handleDualSave
+  const handleStatChange = (stat, value) => {
     const newValue = typeof value === 'number' ? value : parseInt(value) || 0;
-    setCurrentStats(prev => ({ ...prev, [stat]: newValue }));
-    try { await updateDoc(doc(db, 'characters', characterId), { [`current${stat.toUpperCase()}`]: newValue }); } catch (e) {}
+    handleDualSave({ [`current${stat.toUpperCase()}`]: newValue });
   };
 
-  const handleGMBoost = async (stat, amount) => {
-      if (!characterId) return;
-      try {
-          await updateDoc(doc(db, 'characters', characterId), { [`current${stat.toUpperCase()}`]: increment(amount) });
-          toast.success(`Boost aplicado!`);
-      } catch (e) { toast.error("Erro"); }
+  const handleGMBoost = (stat, amount) => {
+      // Como increment é função do Firestore, calculamos manual para o Dual Save funcionar bem em ambos
+      const key = `current${stat.toUpperCase()}`;
+      const currentVal = character[key] || 0;
+      handleDualSave({ [key]: currentVal + amount });
+      toast.success(`Boost aplicado!`);
   };
 
-  const handleUpdatePatent = async (newPatent) => {
-      if (!characterId) return;
+  const handleUpdatePatent = (newPatent) => {
       const val = newPatent === "" ? null : newPatent;
-      try {
-          await updateDoc(doc(db, 'characters', characterId), { patent: val });
-          toast.success(val ? `Promovido para ${val}!` : 'Patente redefinida para Automática (NEX).');
-      } catch (e) { toast.error("Erro ao mudar patente"); }
+      handleDualSave({ patent: val });
+      toast.success(val ? `Promovido para ${val}!` : 'Patente redefinida.');
   };
 
-  const saveImageAdjust = async () => {
-      if(readOnly || !characterId) return;
-      try {
-          await updateDoc(doc(db, 'characters', characterId), {
-              avatarPositionX: character.avatarPositionX,
-              avatarPositionY: character.avatarPositionY,
-              avatarScale: character.avatarScale
-          });
-          setShowImageAdjust(false);
-          toast.success("Foto ajustada!");
-      } catch(e) { toast.error("Erro ao salvar"); }
+  const saveImageAdjust = () => {
+      handleDualSave({
+          avatarPositionX: character.avatarPositionX,
+          avatarPositionY: character.avatarPositionY,
+          avatarScale: character.avatarScale
+      });
+      setShowImageAdjust(false);
+      toast.success("Foto ajustada!");
   };
 
-  const handleFullUpdate = async (updatedCharacter) => {
-    setCharacter(updatedCharacter);
-    if(readOnly || !characterId) return;
-    try { 
-        const { id, ...dataToSave } = updatedCharacter;
-        await updateDoc(doc(db, 'characters', characterId), dataToSave);
-    } catch(e) { console.error("Erro ao salvar ficha:", e); toast.error("Erro ao salvar"); }
+  const handleFullUpdate = (updatedCharacter) => {
+      // Recebe o objeto inteiro, extrai o que mudou e salva
+      // Como InventoryTab e outros componentes podem retornar o objeto todo,
+      // passamos tudo para o DualSave (ele faz o merge com ...updates)
+      const { id, ...dataToSave } = updatedCharacter;
+      handleDualSave(dataToSave);
   };
 
-  const handleConditionsUpdate = async (newConditionsList) => {
-      if ((readOnly && !isGM) || !characterId) return;
-      try {
-          const conditions = Array.isArray(newConditionsList) ? newConditionsList : (newConditionsList.conditions || []);
-          await updateDoc(doc(db, 'characters', characterId), { conditions: conditions });
-      } catch (error) { console.error(error); }
+  const handleConditionsUpdate = (newConditionsList) => {
+      const conditions = Array.isArray(newConditionsList) ? newConditionsList : (newConditionsList.conditions || []);
+      handleDualSave({ conditions });
   };
 
-  const handleUpdateBuffs = async (newBuffs) => {
-    if(readOnly || !characterId) return;
+  const handleUpdateBuffs = (newBuffs) => {
     const getPvBonus = (list) => list.filter(b => b.stat === 'pv_max').reduce((acc, b) => acc + (parseInt(b.value) || 0), 0);
     const oldPvBonus = getPvBonus(character.buffs || []);
     const newPvBonus = getPvBonus(newBuffs);
@@ -192,35 +260,30 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
 
     let updates = { buffs: newBuffs };
     if (diff !== 0) {
-        const newCurrentPV = Math.max(0, (character.currentPV || 0) + diff);
-        updates.currentPV = newCurrentPV;
+        updates.currentPV = Math.max(0, (character.currentPV || 0) + diff);
     }
-    setCharacter({ ...character, ...updates });
-    try { await updateDoc(doc(db, 'characters', characterId), updates); toast.success("Efeitos atualizados"); } 
-    catch(e) { toast.error("Erro ao salvar efeitos"); }
+    handleDualSave(updates);
   };
 
-  const togglePower = async () => {
+  const togglePower = () => {
     if (character.specialPower?.isLocked && !isGM) { toast.error("Este poder está bloqueado pelo Mestre."); return; }
     if ((readOnly && !isGM) || !characterId || !character.specialPower) return;
+    
     const newState = !character.specialPower.isActive;
-    try {
-        await updateDoc(doc(db, 'characters', characterId), { 'specialPower.isActive': newState });
-        if (newState) sendChatMessage(`⚡ **${character.name}** despertou: **${character.specialPower.name}**!`, 'system');
-        toast(newState ? "PODER ATIVADO!" : "Poder desativado", { icon: newState ? '🔥' : 'zzz', style: { backgroundColor: newState ? '#b91c1c' : '#333', color: 'white' } });
-    } catch (e) { console.error(e); }
+    handleDualSave({ 'specialPower.isActive': newState });
+    
+    if (newState) sendChatMessage(`⚡ **${character.name}** despertou: **${character.specialPower.name}**!`, 'system');
+    toast(newState ? "PODER ATIVADO!" : "Poder desativado", { icon: newState ? '🔥' : 'zzz', style: { backgroundColor: newState ? '#b91c1c' : '#333', color: 'white' } });
   };
 
-  const handleSelectAffinity = async (element) => {
-      if(readOnly || !characterId) return;
-      try {
-          await updateDoc(doc(db, 'characters', characterId), { affinity: element });
-          setShowAffinityModal(false);
-          toast.success(`Afinidade com ${element} despertada!`);
-          sendChatMessage(`🌀 **${character.name}** transcendeu seus limites e despertou afinidade com **${element.toUpperCase()}**!`, 'system');
-      } catch(e) { toast.error("Erro ao salvar afinidade"); }
+  const handleSelectAffinity = (element) => {
+      handleDualSave({ affinity: element });
+      setShowAffinityModal(false);
+      toast.success(`Afinidade com ${element} despertada!`);
+      sendChatMessage(`🌀 **${character.name}** transcendeu seus limites e despertou afinidade com **${element.toUpperCase()}**!`, 'system');
   };
 
+  // --- LÓGICA DE ROLAGEM E COMBATE (MANTIDA IGUAL) ---
   const handleWeaponAttack = (weapon) => {
       const isRanged = weapon.type === 'weapon' && (weapon.range && weapon.range !== 'Curto');
       const isFirearm = weapon.damageType === 'Balístico' || isRanged;
@@ -230,7 +293,6 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
       const skillId = skillObj ? skillObj.id : skillName;
       const skillAttr = SKILL_MAPPING[skillId] || (isFirearm ? 'agi' : 'for');
       
-      // Passando inventory para calcular bônus de itens (se tiver)
       const result = calculateSkillModifier(
           skillId, 
           derivedStats.finalAttributes, 
@@ -238,7 +300,7 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
           character.powers, 
           character.buffs, 
           character.conditions,
-          character.inventory // NOVO: Passando inventário
+          character.inventory 
       );
       
       let penalty = getConditionDicePenalty ? getConditionDicePenalty(skillAttr, character.conditions) : 0;
@@ -259,12 +321,9 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
           d20Result = Math.max(...rolls);
       }
 
-      // --- CORREÇÃO: BÔNUS DE MODIFICAÇÕES NA ARMA ---
       let weaponBonus = 0;
       const weaponNameLower = weapon.name.toLowerCase();
-      // Certeira ou Alongada = +2 no teste de ataque
       if (weaponNameLower.includes('certeira') || weaponNameLower.includes('alongada')) weaponBonus += 2;
-      // Se a arma tiver mods salvos no array (futuro)
       if (weapon.mods && (weapon.mods.includes('mod_certeira') || weapon.mods.includes('mod_alongada'))) weaponBonus += 2;
 
       const totalHit = d20Result + result.bonus + weaponBonus;
@@ -599,7 +658,7 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
              </>
           )}
           
-          {activeTab === 'inv' && (<InventoryTab character={character} onUpdate={handleConditionsUpdate} readOnly={readOnly && !isGM} />)}
+          {activeTab === 'inv' && (<InventoryTab character={character} onUpdate={handleFullUpdate} readOnly={readOnly && !isGM} />)}
         </div>
       </Tabs>
 

@@ -9,11 +9,12 @@ import { Label } from '../components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { 
   LogOut, Users, MessageSquare, Image as ImageIcon, Search, Skull, Zap, HelpCircle, 
-  Dices, Map as MapIcon, Eye, EyeOff, Lock, Unlock, Copy, Check, Shield 
+  Dices, Map as MapIcon, Eye, EyeOff, Lock, Unlock, Copy, Check, Shield,
+  Paperclip, Loader2, X
 } from 'lucide-react'; 
 import { toast } from 'sonner';
-// ADICIONADO: setDoc para salvar na subcoleção manualmente
-import { doc, updateDoc, arrayUnion, onSnapshot, setDoc } from 'firebase/firestore';
+// IMPORTANTE: deleteField adicionado para limpar o lixo antigo
+import { doc, updateDoc, arrayUnion, onSnapshot, setDoc, addDoc, collection, getDoc, deleteField } from 'firebase/firestore';
 import { db } from '../services/firebase';
 import LevelUpModal from '../components/LevelUpModal';
 
@@ -104,12 +105,13 @@ const RoomCodeManager = ({ code, roomId, isLocked }) => {
     );
 };
 
-// --- HANDOUT SENDER ---
+// --- HANDOUT SENDER (VERSÃO FINAL: SUBCOLEÇÃO + LIMPEZA) ---
 const HandoutSender = ({ roomId, players }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
   const [selectedTargets, setSelectedTargets] = useState([]);
+  const [isProcessing, setIsProcessing] = useState(false);
 
   const realPlayers = players.filter(p => !p.isHost && !p.isMonster);
 
@@ -121,51 +123,143 @@ const HandoutSender = ({ roomId, players }) => {
       }
   };
 
+  // Função auxiliar para comprimir imagem
+  const compressImage = (img, quality, width) => {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      const scale = width / img.width;
+      canvas.width = width;
+      canvas.height = img.height * scale;
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', quality);
+  };
+
+  const handleFileUpload = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      setIsProcessing(true);
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = (event) => {
+          const img = new Image();
+          img.src = event.target.result;
+          img.onload = () => {
+              // Tenta primeira compressão: 1000px @ 0.7
+              let result = compressImage(img, 0.7, 1000);
+              
+              // Se ainda for muito grande (> 800kb), reduz brutalmente
+              if (result.length > 800000) {
+                  result = compressImage(img, 0.6, 800);
+              }
+
+              setUrl(result);
+              if (!title) setTitle(file.name.split('.')[0]);
+              setIsProcessing(false);
+              toast.success("Imagem pronta!");
+          };
+      };
+  };
+
   const sendHandout = async () => {
     if (!url.trim()) return;
+    
+    // Verificação de Segurança Final
+    if (url.length > 950000) {
+        toast.error("Imagem ainda muito pesada. Tente uma menor.");
+        return;
+    }
+
     try {
-      await updateDoc(doc(db, 'rooms', roomId), {
-        activeHandout: { 
-            url, 
-            title: title || 'Imagem', 
-            targets: selectedTargets.length > 0 ? selectedTargets : null 
-        },
-        handoutTimestamp: Date.now()
-      });
-      toast.success("Imagem enviada!");
-      setIsOpen(false); setUrl(''); setTitle(''); setSelectedTargets([]);
-    } catch (error) { toast.error("Erro ao enviar"); }
+        setIsProcessing(true);
+        
+        // 1. Salva na SUBCOLEÇÃO (Gaveta Separada)
+        const handoutsRef = collection(db, 'rooms', roomId, 'handouts');
+        const docRef = await addDoc(handoutsRef, {
+            image: url,
+            title: title || 'Pista',
+            targets: selectedTargets.length > 0 ? selectedTargets : null,
+            timestamp: Date.now()
+        });
+
+        // 2. Atualiza a Sala APENAS com o ID e LIMPA o lixo antigo
+        await updateDoc(doc(db, 'rooms', roomId), {
+            activeHandoutId: docRef.id,         // Aponta para a nova pista
+            activeHandout: deleteField(),       // DELETA a pista antiga pesada (se existir)
+            activeHandoutTitle: title || 'Pista',
+            handoutTimestamp: Date.now()
+        });
+
+        toast.success("Pista revelada!");
+        setIsOpen(false); setUrl(''); setTitle(''); setSelectedTargets([]);
+    } catch (error) { 
+        console.error("Erro Handout:", error);
+        if (error.code === 'resource-exhausted') {
+            toast.error("Limite de espaço atingido ou cota excedida.");
+        } else {
+            toast.error("Erro ao enviar. Tente recarregar a página.");
+        }
+    } finally {
+        setIsProcessing(false);
+    }
   };
 
   return (
     <>
       <Button variant="outline" size="sm" onClick={() => setIsOpen(true)} className="bg-[#1a1a1a] border-[#2a2a2a] text-white hover:bg-[#2a2a2a]">
-        <ImageIcon className="w-4 h-4 mr-2 text-blue-400" /> Enviar Imagem
+        <ImageIcon className="w-4 h-4 mr-2 text-blue-400" /> Enviar Pista
       </Button>
       
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogContent className="bg-[#1a1a1a] border-[#2a2a2a]">
-            <DialogHeader><DialogTitle className="text-white">Enviar Imagem</DialogTitle></DialogHeader>
+            <DialogHeader><DialogTitle className="text-white">Enviar Pista (Ilimitado)</DialogTitle></DialogHeader>
             <div className="space-y-4 mt-2">
-                <div className="space-y-2"><Label className="text-white">URL da Imagem</Label><Input value={url} onChange={(e)=>setUrl(e.target.value)} className="bg-[#0f0f0f] text-white"/></div>
-                <div className="space-y-2"><Label className="text-white">Título</Label><Input value={title} onChange={(e)=>setTitle(e.target.value)} className="bg-[#0f0f0f] text-white"/></div>
+                <div className="space-y-2">
+                    <Label className="text-white">Conteúdo</Label>
+                    <div className="flex gap-2">
+                        <Input 
+                            value={url.startsWith('data:') ? 'Imagem Carregada (Pronta)' : url} 
+                            onChange={(e) => !url.startsWith('data:') && setUrl(e.target.value)}
+                            placeholder="Link ou Upload..." 
+                            className={`bg-[#0f0f0f] border-[#333] flex-1 text-xs ${url.startsWith('data:') ? 'text-green-500 font-bold' : 'text-white'}`}
+                            readOnly={url.startsWith('data:')}
+                        />
+                        {url.startsWith('data:') ? (
+                            <Button variant="outline" className="bg-red-900/20 border-red-900/50 hover:bg-red-900/40 px-3" onClick={() => { setUrl(''); setTitle(''); }} title="Remover">
+                                <X className="text-red-500 w-4 h-4" />
+                            </Button>
+                        ) : (
+                            <div className="relative">
+                                <input type="file" id="handout-upload" className="hidden" accept="image/*" onChange={handleFileUpload} />
+                                <Button variant="outline" className="bg-[#2a2a2a] border-[#333] hover:bg-[#333] px-3" onClick={() => document.getElementById('handout-upload').click()} disabled={isProcessing} title="Upload">
+                                    {isProcessing ? <Loader2 className="animate-spin text-white w-4 h-4" /> : <Paperclip className="text-white w-4 h-4" />}
+                                </Button>
+                            </div>
+                        )}
+                    </div>
+                </div>
+                <div className="space-y-2"><Label className="text-white">Título</Label><Input value={title} onChange={(e)=>setTitle(e.target.value)} className="bg-[#0f0f0f] text-white border-[#333]"/></div>
                 <div className="space-y-2 bg-[#0f0f0f] p-3 rounded border border-[#333]">
                     <Label className="text-white text-xs uppercase tracking-wider">Quem vai ver?</Label>
-                    <div className="flex flex-col gap-2">
-                        <label className="flex items-center gap-2 cursor-pointer">
+                    <div className="flex flex-col gap-2 max-h-[150px] overflow-y-auto custom-scrollbar">
+                        <label className="flex items-center gap-2 cursor-pointer hover:bg-white/5 p-1 rounded">
                             <input type="checkbox" checked={selectedTargets.length === 0} onChange={() => setSelectedTargets([])} className="accent-[#b91c1c]" />
-                            <span className="text-sm text-white">Todos na Mesa</span>
+                            <span className="text-sm text-white font-bold">Todos na Mesa</span>
                         </label>
                         <div className="h-px bg-[#333] w-full my-1"></div>
                         {realPlayers.map(p => (
-                            <label key={p.uid} className="flex items-center gap-2 cursor-pointer">
+                            <label key={p.uid} className="flex items-center gap-2 cursor-pointer hover:bg-white/5 p-1 rounded">
                                 <input type="checkbox" checked={selectedTargets.includes(p.uid)} onChange={() => toggleTarget(p.uid)} className="accent-[#b91c1c]" />
                                 <span className="text-sm text-gray-300">{p.nickname} <span className="text-gray-500 text-xs">({p.characterName})</span></span>
                             </label>
                         ))}
                     </div>
                 </div>
-                <Button onClick={sendHandout} className="w-full bg-[#b91c1c] text-white">Enviar Agora</Button>
+                <Button onClick={sendHandout} disabled={isProcessing || !url} className="w-full bg-[#b91c1c] hover:bg-[#991b1b] text-white font-bold">
+                    {isProcessing ? 'Processando...' : 'Revelar Agora'}
+                </Button>
             </div>
         </DialogContent>
       </Dialog>
@@ -173,22 +267,50 @@ const HandoutSender = ({ roomId, players }) => {
   );
 };
 
-// --- HANDOUT RECEIVER ---
+// --- HANDOUT RECEIVER (MODO BUSCA NA GAVETA) ---
 const HandoutReceiver = ({ roomId, isHost, myUid, myCharacterId }) => {
   const [handout, setHandout] = useState(null);
+  const [loading, setLoading] = useState(false);
+
   useEffect(() => {
     if (!roomId) return;
-    const unsub = onSnapshot(doc(db, 'rooms', roomId), (docSnap) => {
+    
+    // Escuta apenas mudanças no ponteiro da sala
+    const unsub = onSnapshot(doc(db, 'rooms', roomId), async (docSnap) => {
       if (docSnap.exists()) {
         const data = docSnap.data();
-        if (data.activeHandout && data.handoutTimestamp > (Date.now() - 15000)) {
-            const h = data.activeHandout;
-            if (isHost || !h.targets || h.targets.includes(myUid)) {
-                setHandout(typeof h === 'string' ? { url: h, title: 'Imagem' } : h);
+        
+        // Verifica se há um ID de pista ativo e recente
+        if (data.activeHandoutId && data.handoutTimestamp > (Date.now() - 60000)) { // 60s
+            
+            // Só busca se for novo
+            if (!handout || handout.id !== data.activeHandoutId) {
+                setLoading(true);
+                try {
+                    // Busca na subcoleção 'handouts'
+                    const handoutRef = doc(db, 'rooms', roomId, 'handouts', data.activeHandoutId);
+                    const handoutSnap = await getDoc(handoutRef);
+                    
+                    if (handoutSnap.exists()) {
+                        const h = { id: handoutSnap.id, ...handoutSnap.data() };
+                        
+                        // Verifica permissão
+                        if (isHost || !h.targets || h.targets.includes(myUid)) {
+                            // Prioriza imagem da subcoleção, fallback para URL antiga
+                            const finalUrl = h.image || h.url;
+                            setHandout({ ...h, url: finalUrl });
+                        }
+                    }
+                } catch (e) {
+                    console.error("Erro ao baixar pista", e);
+                } finally {
+                    setLoading(false);
+                }
             }
         }
       }
-    }); return unsub;
+    }); 
+    return unsub;
   }, [roomId, isHost, myUid]);
 
   const saveClue = async () => { 
@@ -202,25 +324,34 @@ const HandoutReceiver = ({ roomId, isHost, myUid, myCharacterId }) => {
       } catch (error) { toast.error("Erro ao salvar"); } 
   };
   
-  if (!handout) return null;
+  if (!handout && !loading) return null;
+
   return (
     <div className="fixed inset-0 z-[100] bg-black/90 flex flex-col items-center justify-center p-4 animate-in fade-in duration-300">
         <div className="max-w-4xl w-full bg-[#1a1a1a] border border-[#2a2a2a] p-2 rounded-lg shadow-2xl flex flex-col items-center">
-            <h3 className="text-white text-center mb-2 text-xl font-bold font-serif">{handout.title}</h3>
-            <img src={handout.url} alt="Handout" className="w-full h-auto max-h-[75vh] object-contain rounded"/>
-            <div className="mt-4 flex justify-center gap-4 w-full">
-                {!isHost && <Button onClick={saveClue} className="bg-[#facc15] text-black font-bold hover:bg-[#eab308]"><Search className="w-4 h-4 mr-2" /> Salvar no Mural</Button>}
-                <Button variant="outline" onClick={() => setHandout(null)} className="text-white border-white hover:bg-white/10">Fechar</Button>
-            </div>
+            {loading ? (
+                <div className="p-10 flex flex-col items-center text-white">
+                    <Loader2 className="animate-spin w-10 h-10 mb-2 text-[#b91c1c]" />
+                    <p>Baixando Arquivo...</p>
+                </div>
+            ) : (
+                <>
+                    <h3 className="text-white text-center mb-2 text-xl font-bold font-serif">{handout.title}</h3>
+                    <img src={handout.url} alt="Handout" className="w-full h-auto max-h-[75vh] object-contain rounded"/>
+                    <div className="mt-4 flex justify-center gap-4 w-full">
+                        {!isHost && <Button onClick={saveClue} className="bg-[#facc15] text-black font-bold hover:bg-[#eab308]"><Search className="w-4 h-4 mr-2" /> Salvar no Mural</Button>}
+                        <Button variant="outline" onClick={() => setHandout(null)} className="text-white border-white hover:bg-white/10">Fechar</Button>
+                    </div>
+                </>
+            )}
         </div>
     </div>
   );
 };
 
-// --- GAME ROOM ---
+// --- GAME ROOM (RESTO DO CÓDIGO PERMANECE IGUAL) ---
 const GameRoom = () => {
   const navigate = useNavigate();
-  // ADICIONADO: addMonster não é obrigatório aqui pois usamos a lógica manual abaixo para garantir compatibilidade
   const { currentRoom, isHost, leaveRoom, removePlayer, roomPlayers } = useGame();
   const { user, nickname } = useAuth();
 
@@ -293,14 +424,12 @@ const GameRoom = () => {
     }
   }, [myCharacterId, isHost, prevNex]);
 
-  // --- FUNÇÃO CORRIGIDA: INVOCAR NA SUBCOLEÇÃO ---
   const handleSummonCreature = async (creature, imageUrl) => {
     if (!currentRoom?.id) return;
 
     try {
       const monsterId = `npc-${Date.now()}`;
       
-      // LÓGICA DE AVATAR ROBUSTA:
       let finalAvatar = imageUrl || creature.image;
       
       if (!finalAvatar) {
@@ -311,22 +440,20 @@ const GameRoom = () => {
           }
       }
 
-      // Calcula tamanho do token na grid
       let tokenSize = 1;
       if (creature.size === 'Grande') tokenSize = 2;
       if (creature.size === 'Enorme') tokenSize = 3;
       if (creature.size === 'Colossal') tokenSize = 4;
 
-      // Monta os dados completos
       const monsterData = { 
-          uid: monsterId, // UID como ID para o moveToken funcionar
+          uid: monsterId,
           nickname: creature.name, 
           isHost: false, 
           isMonster: true, 
           tokenSize: tokenSize,
           avatar: finalAvatar, 
           avatarPositionY: 20,
-          x: 50, // Nasce no centro
+          x: 50, 
           y: 50,
           conditions: [], 
           name: creature.name, 
@@ -337,13 +464,11 @@ const GameRoom = () => {
           stats: creature.stats || { pv: 10, defense: 10, agi: 1, for: 1, int: 1, pre: 1, vig: 1 }, 
           attacks: creature.attacks || [], 
           description: creature.description || '',
-          // Campos para controle rápido no token
           currentPv: creature.stats?.pv || 10,
           maxPv: creature.stats?.pv || 10,
           defense: creature.stats?.defense || 10
       };
 
-      // CORREÇÃO CRÍTICA: Salva na subcoleção 'players', não no array da sala
       await setDoc(doc(db, 'rooms', currentRoom.id, 'players', monsterId), monsterData);
 
       toast.success(`${creature.name} invocado!`); 
@@ -358,8 +483,6 @@ const GameRoom = () => {
 
   return (
     <div className="min-h-screen bg-[#050505] p-4 pb-20 md:pb-4">
-      {/* ... (O resto do return permanece idêntico) ... */}
-      
       {/* HEADER PRINCIPAL */}
       <div className="flex flex-col xl:flex-row items-center justify-between mb-6 gap-4 bg-black p-3 rounded-xl border border-white/20 shadow-lg">
         

@@ -13,7 +13,7 @@ import { getRitualLimit, calculateRitualDT, getMaxRitualCircle } from '../utils/
 import { useGame } from '../contexts/GameContext';
 import { POWER_SOUNDS } from '../data/powerSounds';
 
-const ELEMENTOS = ['Sangue', 'Morte', 'Conhecimento', 'Energia', 'Medo'];
+const ELEMENTOS = ['Sangue', 'Morte', 'Conhecimento', 'Energia'];
 const CIRCULOS = ['1º Círculo', '2º Círculo', '3º Círculo', '4º Círculo'];
 const ALCANCES = ['Pessoal', 'Toque', 'Curto (9m)', 'Médio (18m)', 'Longo (36m)', 'Extremo (90m)', 'Ilimitado'];
 const EXECUCOES = ['Ação Padrão', 'Ação de Movimento', 'Ação Completa', 'Ação Livre', 'Reação'];

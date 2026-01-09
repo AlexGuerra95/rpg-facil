@@ -16,6 +16,8 @@ import { compressImage } from '../utils/imageCompressor';
 import { ASSETS } from '../utils/assets'; 
 import TutorialModal from '../components/TutorialModal';
 import { collection, addDoc, query, where, getDocs, updateDoc, arrayUnion, doc, writeBatch } from 'firebase/firestore'; 
+// IMPORTANTE: updateProfile para renomear sem trocar UID
+import { updateProfile } from 'firebase/auth';
 import { db } from '../services/firebase';
 
 // --- LORE DOS ELEMENTOS ---
@@ -92,7 +94,7 @@ const ElementIcon = ({ type, size = "md", className = "", onHover, onLeave }) =>
         className={`relative flex items-center justify-center group cursor-pointer ${className}`}
         onMouseEnter={() => onHover && onHover(type)}
         onMouseLeave={() => onLeave && onLeave()}
-        onClick={() => onHover && onHover(type)} // Suporte para mobile (tap)
+        onClick={() => onHover && onHover(type)} 
     >
       {!error ? (
         <>
@@ -111,19 +113,13 @@ const ElementsWheel = ({ className = "" }) => {
 
     return (
         <div className={`relative select-none flex items-center justify-center ${className}`}>
-          {/* Fundo Rotativo */}
           <div className="absolute inset-0 rounded-full border border-white/5 shadow-[0_0_50px_rgba(255,255,255,0.05)] animate-spin-slow" style={{ animationDuration: '120s' }}></div>
-          
-          {/* Elementos Interativos */}
           <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20"><ElementIcon type="sangue" onHover={setHoveredEl} onLeave={() => setHoveredEl(null)} /></div>
           <div className="absolute top-1/2 right-0 translate-x-1/2 -translate-y-1/2 z-20"><ElementIcon type="conhecimento" onHover={setHoveredEl} onLeave={() => setHoveredEl(null)} /></div>
           <div className="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 z-20"><ElementIcon type="energia" onHover={setHoveredEl} onLeave={() => setHoveredEl(null)} /></div>
           <div className="absolute top-1/2 left-0 -translate-x-1/2 -translate-y-1/2 z-20"><ElementIcon type="morte" onHover={setHoveredEl} onLeave={() => setHoveredEl(null)} /></div>
-          
-          {/* Elemento Central (Medo) */}
           <div className="absolute z-30"><ElementIcon type="medo" size="lg" onHover={setHoveredEl} onLeave={() => setHoveredEl(null)} /></div>
 
-          {/* CAIXA DE TEXTO (IMERSÃO) */}
           {hoveredEl && (
              <div className="absolute z-50 pointer-events-none animate-in fade-in zoom-in duration-200">
                 <div className={`
@@ -179,6 +175,31 @@ const Lobby = () => {
     }
   }, [isAuthenticated]);
 
+  // --- CORREÇÃO 1: LÓGICA DE LOGIN/RENOMEAÇÃO ---
+  const handleLogin = async () => {
+    if (!inputNickname.trim()) {
+      toast.error('Por favor, digite um apelido');
+      return;
+    }
+    
+    try {
+      if (user) {
+          // JÁ EXISTE: Só atualiza o perfil (NÃO cria outro usuário)
+          await updateProfile(user, { displayName: inputNickname });
+          toast.success("Apelido atualizado!");
+          // O AuthContext vai detectar a mudança e atualizar o 'nickname' automaticamente
+      } else {
+          // NÃO EXISTE: Cria usuário anônimo
+          await loginAnonymously(inputNickname);
+          toast.success(`Bem-vindo, ${inputNickname}!`);
+      }
+      setShowNicknameModal(false);
+    } catch (error) {
+      console.error(error);
+      toast.error('Erro ao salvar identificação');
+    }
+  };
+
   const handleGoogleLogin = async () => {
       const oldUid = user?.isAnonymous ? user.uid : null;
       try {
@@ -202,24 +223,6 @@ const Lobby = () => {
           console.error(error);
           toast.error("Erro ao conectar com Google.");
       }
-  };
-
-  const handleLogin = async () => {
-    if (!inputNickname.trim()) {
-      toast.error('Por favor, digite um apelido');
-      return;
-    }
-    try {
-      await loginAnonymously(inputNickname);
-      setShowNicknameModal(false);
-      if (nickname) {
-          toast.success("Apelido atualizado!");
-      } else {
-          toast.success(`Bem-vindo ao RPG Fácil, ${inputNickname}!`);
-      }
-    } catch (error) {
-      toast.error('Erro ao salvar identificação');
-    }
   };
 
   const handleCreateRoomClick = () => setShowCreateModal(true);
@@ -312,13 +315,11 @@ const Lobby = () => {
   return (
     <div className="min-h-screen bg-[#050505] flex items-center justify-center p-4 md:p-6 overflow-x-hidden overflow-y-auto relative">
       
-      {/* Identificação do Sistema (RESPONSIVA) */}
+      {/* Identificação do Sistema */}
       <div className="absolute top-6 left-6 z-20 flex items-center gap-3 opacity-60 hover:opacity-100 transition-opacity group">
         <div className="w-2 h-2 bg-[#b91c1c] rounded-full shadow-[0_0_8px_#b91c1c] group-hover:animate-pulse"></div>
         <p className="text-xs md:text-sm text-gray-400 font-mono uppercase tracking-widest border-l border-gray-700 pl-3">
-          {/* TEXTO MOBILE: Curto */}
           <span className="md:hidden font-bold text-gray-200">Ordem v1.3</span>
-          {/* TEXTO DESKTOP: Completo */}
           <span className="hidden md:inline">
             Sistema: <span className="text-gray-200 font-bold">Ordem Paranormal v1.3</span>
           </span>
@@ -345,6 +346,7 @@ const Lobby = () => {
         </Button>
       </div>
 
+      {/* BACKGROUND */}
       <div className="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none">
         <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] bg-gradient-to-br from-[#b91c1c]/10 to-transparent rounded-full blur-[120px]"></div>
         <div className="absolute bottom-[-20%] right-[-10%] w-[50%] h-[50%] bg-gradient-to-tl from-[#a855f7]/10 to-transparent rounded-full blur-[120px]"></div>
@@ -472,7 +474,7 @@ const Lobby = () => {
           
           <div className="space-y-4 mt-4">
             
-            {/* Opção de Mudar Apelido (Destaque quando já logado) */}
+            {/* Opção de Mudar Apelido */}
             <div className="space-y-2">
                 <Label className="text-white text-xs">Seu Apelido</Label>
                 <div className="flex gap-2">
@@ -483,7 +485,7 @@ const Lobby = () => {
                         className="bg-[#0f0f0f] border-[#2a2a2a] text-white flex-1"
                     />
                     <Button onClick={handleLogin} className="bg-[#b91c1c] hover:bg-[#991b1b] text-white border border-[#b91c1c]">
-                        Salvar
+                        {user ? 'Atualizar' : 'Salvar'}
                     </Button>
                 </div>
             </div>

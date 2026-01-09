@@ -69,7 +69,7 @@ export const GameProvider = ({ children }) => {
     return roomCode;
   };
 
-  // --- ENTRAR NA SALA (Refatorado) ---
+  // --- ENTRAR NA SALA (CORRIGIDO: Atualiza dados ao reentrar) ---
   const joinRoom = async (roomCode, characterId) => {
     if (!user) throw new Error('Usuário não autenticado');
 
@@ -82,49 +82,54 @@ export const GameProvider = ({ children }) => {
 
     const roomData = roomSnap.data();
 
-    // Verifica se o jogador JÁ existe na subcoleção
+    // Referência do jogador na subcoleção
     const playerRef = doc(db, 'rooms', roomCode, 'players', user.uid);
     const playerSnap = await getDoc(playerRef);
 
-    if (!playerSnap.exists()) {
-      // Se não existe, prepara os dados
-      let characterName = null;
-      let profilePicture = null;
-      let avatarPositionY = 50;
+    // Prepara dados do personagem (se houver)
+    let characterName = null;
+    let profilePicture = null;
+    let avatarPositionY = 50;
 
-      if (characterId) {
-        const charRef = doc(db, 'characters', characterId);
-        const charSnap = await getDoc(charRef);
-        if (charSnap.exists()) {
-          const data = charSnap.data();
-          characterName = data.name;
-          profilePicture = data.profilePicture; 
-          avatarPositionY = data.avatarPositionY || 20;
-        }
+    if (characterId) {
+      const charRef = doc(db, 'characters', characterId);
+      const charSnap = await getDoc(charRef);
+      if (charSnap.exists()) {
+        const data = charSnap.data();
+        characterName = data.name;
+        profilePicture = data.profilePicture; 
+        avatarPositionY = data.avatarPositionY || 20;
       }
-
-      // Salva o jogador na subcoleção (Documento separado = Limite de 1MB renovado)
-      await setDoc(playerRef, {
-            uid: user.uid, 
-            nickname, 
-            characterId, 
-            characterName, 
-            profilePicture, 
-            avatarPositionY,
-            isHost: false,
-            isMonster: false,
-            x: 50 + (Math.random() * 20 - 10), 
-            y: 50 + (Math.random() * 20 - 10)
-      });
     }
+
+    // Dados que SEMPRE serão atualizados (Isso corrige o bug do nome antigo)
+    const playerData = {
+        uid: user.uid, 
+        nickname: nickname, // Pega o nome mais recente do Auth
+        characterId, 
+        characterName, 
+        profilePicture, 
+        avatarPositionY,
+        isHost: roomData.hostUid === user.uid,
+        isMonster: false
+    };
+
+    // Se o jogador é novo na sala, define uma posição aleatória.
+    // Se ele já existe (playerSnap.exists), não mexemos no X/Y para ele não "teletransportar"
+    if (!playerSnap.exists()) {
+        playerData.x = 50 + (Math.random() * 20 - 10);
+        playerData.y = 50 + (Math.random() * 20 - 10);
+    }
+
+    // O 'merge: true' é o segredo: Atualiza o nome/foto mas mantém o X/Y se já existirem
+    await setDoc(playerRef, playerData, { merge: true });
 
     setCurrentRoom({ id: roomCode, ...roomData });
     setIsHost(roomData.hostUid === user.uid);
     return roomCode;
   };
 
-  // --- NOVO: ADICIONAR MONSTRO ---
-  // Salva na mesma subcoleção 'players' para aproveitar o moveToken e a renderização
+  // --- ADICIONAR MONSTRO ---
   const addMonster = async (monsterData, x = 50, y = 50) => {
     if (!currentRoom || !isHost) return;
 
@@ -144,7 +149,7 @@ export const GameProvider = ({ children }) => {
       avatarPositionY: 20,
       x, 
       y,
-      // Dados extras de combate (Opcional, mas útil)
+      // Dados extras de combate
       currentPv: monsterData.pv || 10,
       maxPv: monsterData.pv || 10,
       defense: monsterData.defense || 10
@@ -157,7 +162,7 @@ export const GameProvider = ({ children }) => {
     const roomRef = doc(db, 'rooms', currentRoom.id);
     
     if (isHost) {
-      // Se for host, deleta a sala (Firebase não deleta subcoleções automaticamente, mas remove a entrada)
+      // Se for host, deleta a sala
       await deleteDoc(roomRef);
     } else {
       // Se for jogador, deleta apenas seu documento na subcoleção
@@ -171,7 +176,7 @@ export const GameProvider = ({ children }) => {
   // --- REMOVER JOGADOR OU MONSTRO ---
   const removePlayer = async (targetUid) => {
     if (!currentRoom || !isHost) return;
-    // Deleta o documento específico (funciona para players e monstros)
+    // Deleta o documento específico
     const playerRef = doc(db, 'rooms', currentRoom.id, 'players', targetUid);
     await deleteDoc(playerRef);
   };
@@ -191,7 +196,7 @@ export const GameProvider = ({ children }) => {
     await updateDoc(playerRef, { x, y });
   };
   
-  // --- FUNÇÕES DE PERSONAGEM (Mantidas) ---
+  // --- FUNÇÕES DE PERSONAGEM ---
   const saveCharacter = async (characterData) => {
     if (!user) throw new Error('Usuário não autenticado');
     const characterId = characterData.id || doc(collection(db, 'characters')).id;
@@ -240,7 +245,7 @@ export const GameProvider = ({ children }) => {
     });
   };
 
-  // --- LISTENERS (O Segredo da Performance) ---
+  // --- LISTENERS ---
   useEffect(() => {
     if (!currentRoom?.id) return;
 
