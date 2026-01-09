@@ -490,7 +490,6 @@ const CreateCharacter = () => {
                                             <SelectItem value="Morte" className="text-zinc-400 font-bold">Morte (Tempo)</SelectItem>
                                             <SelectItem value="Conhecimento" className="text-amber-500 font-bold">Conhecimento (Saber)</SelectItem>
                                             <SelectItem value="Energia" className="text-purple-500 font-bold">Energia (Caos)</SelectItem>
-                                            <SelectItem value="Medo" className="text-white font-bold">Medo (O Impossível)</SelectItem>
                                         </SelectContent>
                                     </Select>
                                     <p className="text-[10px] text-gray-400">
