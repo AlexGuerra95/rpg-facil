@@ -5,15 +5,17 @@ import { useAuth } from '../contexts/AuthContext';
 import { useGame } from '../contexts/GameContext';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
-import { Send, MessageSquare, Ghost, User } from 'lucide-react';
+import { Send, MessageSquare, Ghost, User, Trash2 } from 'lucide-react'; // Adicionei Trash2
+import { toast } from 'sonner'; // Importante para o feedback
 
 // Componente Interno Real
 const ChatPanelInternal = ({ roomId, isHost, roomPlayers }) => {
     const { user } = useAuth();
-    const { sendChatMessage } = useGame();
+    const { sendChatMessage, clearChat } = useGame(); // Peguei o clearChat daqui
     const [messages, setMessages] = useState([]);
     const [newMessage, setNewMessage] = useState('');
     const [targetId, setTargetId] = useState('todos');
+    const [isCleaning, setIsCleaning] = useState(false); // Estado para loading do botão
     
     // Ref para o container de scroll
     const chatContainerRef = useRef(null);
@@ -57,6 +59,22 @@ const ChatPanelInternal = ({ roomId, isHost, roomPlayers }) => {
         }, 10);
     };
 
+    // --- NOVA FUNÇÃO DE LIMPEZA ---
+    const handleClearChat = async () => {
+        if (!isHost) return;
+        
+        if (window.confirm("⚠️ ATENÇÃO: Isso apagará TODO o histórico do chat para TODOS os jogadores.\n\nDeseja continuar?")) {
+            setIsCleaning(true);
+            const success = await clearChat();
+            if (success) {
+                toast.success("Chat limpo para todos.");
+            } else {
+                toast.error("Erro ao limpar chat.");
+            }
+            setIsCleaning(false);
+        }
+    };
+
     const visibleMessages = messages.filter(msg => {
         if (msg.type === 'public' || msg.type === 'roll' || msg.type === 'system') return true;
         if (isHost) return true;
@@ -66,9 +84,26 @@ const ChatPanelInternal = ({ roomId, isHost, roomPlayers }) => {
 
     return (
         <div className="flex flex-col h-full bg-[#1a1a1a] border border-[#2a2a2a] rounded-lg overflow-hidden shadow-xl" data-testid="chat-panel">
-            <div className="p-3 border-b border-[#2a2a2a] bg-[#0f0f0f] flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-gray-400" />
-                <span className="text-sm font-bold text-white uppercase tracking-wider">Comunicação</span>
+            {/* HEADER DO CHAT */}
+            <div className="p-3 border-b border-[#2a2a2a] bg-[#0f0f0f] flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                    <MessageSquare className="w-4 h-4 text-gray-400" />
+                    <span className="text-sm font-bold text-white uppercase tracking-wider">Comunicação</span>
+                </div>
+
+                {/* BOTÃO DE LIMPEZA (SÓ PARA O HOST) */}
+                {isHost && (
+                    <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        className="h-6 w-6 text-gray-500 hover:text-red-500 hover:bg-red-900/20 transition-colors"
+                        onClick={handleClearChat}
+                        disabled={isCleaning}
+                        title="Limpar Chat (Apenas Mestre)"
+                    >
+                        {isCleaning ? <span className="animate-spin text-xs">⏳</span> : <Trash2 size={14} />}
+                    </Button>
+                )}
             </div>
             
             <div 
@@ -101,7 +136,7 @@ const ChatPanelInternal = ({ roomId, isHost, roomPlayers }) => {
                     return (
                         <div key={msg.id} className={`flex items-end gap-2 ${isMe ? 'flex-row-reverse' : 'flex-row'}`}>
                             
-                            {/* AVATAR DO JOGADOR NO CHAT (NOVO!) */}
+                            {/* AVATAR DO JOGADOR NO CHAT */}
                             <div className="shrink-0 w-8 h-8 rounded-full bg-[#0a0a0a] border border-[#333] overflow-hidden flex items-center justify-center">
                                 {senderAvatar ? (
                                     <img src={senderAvatar} alt={msg.senderName} className="w-full h-full object-cover" />
@@ -146,8 +181,13 @@ const ChatPanelInternal = ({ roomId, isHost, roomPlayers }) => {
 
 // Wrapper para segurança
 const ChatPanelWrapper = (props) => {
-    const { roomPlayers } = useGame();
-    return <ChatPanelInternal {...props} roomPlayers={roomPlayers || []} />;
+    // Certifique-se de pegar o isHost aqui também se ele não vier via props
+    const { roomPlayers, isHost } = useGame(); 
+    
+    // Passa isHost do contexto se não vier nas props (garantia dupla)
+    const hostStatus = props.isHost !== undefined ? props.isHost : isHost;
+
+    return <ChatPanelInternal {...props} isHost={hostStatus} roomPlayers={roomPlayers || []} />;
 }
 
 export default ChatPanelWrapper;

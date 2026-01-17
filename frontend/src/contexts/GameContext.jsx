@@ -12,7 +12,8 @@ import {
   where,
   getDocs,
   deleteDoc,
-  serverTimestamp
+  serverTimestamp,
+  writeBatch // 👈 Adicionado para deletar em lote
 } from 'firebase/firestore';
 import { useAuth } from './AuthContext';
 
@@ -261,6 +262,33 @@ export const GameProvider = ({ children }) => {
     });
   };
 
+  // --- LIMPAR CHAT (PARA O MESTRE) ---
+  const clearChat = async () => {
+    if (!currentRoom?.id || !isHost) return false;
+    
+    try {
+      // 1. Busca todas as mensagens da sala
+      const messagesRef = collection(db, 'rooms', currentRoom.id, 'messages');
+      const snapshot = await getDocs(messagesRef);
+      
+      if (snapshot.empty) return true;
+
+      // 2. Cria um lote de deleção
+      const batch = writeBatch(db);
+      
+      snapshot.docs.forEach((doc) => {
+        batch.delete(doc.ref);
+      });
+
+      // 3. Executa a deleção em massa
+      await batch.commit();
+      return true;
+    } catch (error) {
+      console.error("Erro ao limpar chat:", error);
+      return false;
+    }
+  };
+
   // --- LISTENERS ---
   useEffect(() => {
     if (!currentRoom?.id) return;
@@ -314,9 +342,10 @@ export const GameProvider = ({ children }) => {
     saveCharacter, 
     loadCharacters, 
     loadCharacter, 
-    deleteCharacter,  // 👈 ADICIONADO AQUI
+    deleteCharacter,
     setCurrentCharacter, 
-    sendChatMessage
+    sendChatMessage,
+    clearChat // 👈 EXPORTANDO A NOVA FUNÇÃO
   };
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>;
