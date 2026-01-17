@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useGame } from '../contexts/GameContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Button } from '../components/ui/button';
@@ -10,10 +10,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/
 import { 
   LogOut, Users, MessageSquare, Image as ImageIcon, Search, Skull, Zap, HelpCircle, 
   Dices, Map as MapIcon, Eye, EyeOff, Lock, Unlock, Copy, Check, Shield,
-  Paperclip, Loader2, X
+  Paperclip, Loader2, X, MonitorPlay
 } from 'lucide-react'; 
 import { toast } from 'sonner';
-// IMPORTANTE: deleteField adicionado para limpar o lixo antigo
 import { doc, updateDoc, arrayUnion, onSnapshot, setDoc, addDoc, collection, getDoc, deleteField } from 'firebase/firestore';
 import { db } from '../services/firebase';
 import LevelUpModal from '../components/LevelUpModal';
@@ -105,7 +104,7 @@ const RoomCodeManager = ({ code, roomId, isLocked }) => {
     );
 };
 
-// --- HANDOUT SENDER (VERSÃO FINAL: SUBCOLEÇÃO + LIMPEZA) ---
+// --- HANDOUT SENDER ---
 const HandoutSender = ({ roomId, players }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [url, setUrl] = useState('');
@@ -123,7 +122,6 @@ const HandoutSender = ({ roomId, players }) => {
       }
   };
 
-  // Função auxiliar para comprimir imagem
   const compressImage = (img, quality, width) => {
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d');
@@ -147,10 +145,8 @@ const HandoutSender = ({ roomId, players }) => {
           const img = new Image();
           img.src = event.target.result;
           img.onload = () => {
-              // Tenta primeira compressão: 1000px @ 0.7
               let result = compressImage(img, 0.7, 1000);
               
-              // Se ainda for muito grande (> 800kb), reduz brutalmente
               if (result.length > 800000) {
                   result = compressImage(img, 0.6, 800);
               }
@@ -166,7 +162,6 @@ const HandoutSender = ({ roomId, players }) => {
   const sendHandout = async () => {
     if (!url.trim()) return;
     
-    // Verificação de Segurança Final
     if (url.length > 950000) {
         toast.error("Imagem ainda muito pesada. Tente uma menor.");
         return;
@@ -175,7 +170,6 @@ const HandoutSender = ({ roomId, players }) => {
     try {
         setIsProcessing(true);
         
-        // 1. Salva na SUBCOLEÇÃO (Gaveta Separada)
         const handoutsRef = collection(db, 'rooms', roomId, 'handouts');
         const docRef = await addDoc(handoutsRef, {
             image: url,
@@ -184,10 +178,9 @@ const HandoutSender = ({ roomId, players }) => {
             timestamp: Date.now()
         });
 
-        // 2. Atualiza a Sala APENAS com o ID e LIMPA o lixo antigo
         await updateDoc(doc(db, 'rooms', roomId), {
-            activeHandoutId: docRef.id,         // Aponta para a nova pista
-            activeHandout: deleteField(),       // DELETA a pista antiga pesada (se existir)
+            activeHandoutId: docRef.id,
+            activeHandout: deleteField(),
             activeHandoutTitle: title || 'Pista',
             handoutTimestamp: Date.now()
         });
@@ -267,7 +260,7 @@ const HandoutSender = ({ roomId, players }) => {
   );
 };
 
-// --- HANDOUT RECEIVER (MODO BUSCA NA GAVETA) ---
+// --- HANDOUT RECEIVER ---
 const HandoutReceiver = ({ roomId, isHost, myUid, myCharacterId }) => {
   const [handout, setHandout] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -275,28 +268,22 @@ const HandoutReceiver = ({ roomId, isHost, myUid, myCharacterId }) => {
   useEffect(() => {
     if (!roomId) return;
     
-    // Escuta apenas mudanças no ponteiro da sala
     const unsub = onSnapshot(doc(db, 'rooms', roomId), async (docSnap) => {
       if (docSnap.exists()) {
         const data = docSnap.data();
         
-        // Verifica se há um ID de pista ativo e recente
-        if (data.activeHandoutId && data.handoutTimestamp > (Date.now() - 60000)) { // 60s
+        if (data.activeHandoutId && data.handoutTimestamp > (Date.now() - 60000)) {
             
-            // Só busca se for novo
             if (!handout || handout.id !== data.activeHandoutId) {
                 setLoading(true);
                 try {
-                    // Busca na subcoleção 'handouts'
                     const handoutRef = doc(db, 'rooms', roomId, 'handouts', data.activeHandoutId);
                     const handoutSnap = await getDoc(handoutRef);
                     
                     if (handoutSnap.exists()) {
                         const h = { id: handoutSnap.id, ...handoutSnap.data() };
                         
-                        // Verifica permissão
                         if (isHost || !h.targets || h.targets.includes(myUid)) {
-                            // Prioriza imagem da subcoleção, fallback para URL antiga
                             const finalUrl = h.image || h.url;
                             setHandout({ ...h, url: finalUrl });
                         }
@@ -349,9 +336,146 @@ const HandoutReceiver = ({ roomId, isHost, myUid, myCharacterId }) => {
   );
 };
 
-// --- GAME ROOM (RESTO DO CÓDIGO PERMANECE IGUAL) ---
+// ============================================================
+// COMPONENTE DO MODO STREAMER (INDEPENDENTE)
+// ============================================================
+const StreamerView = ({ roomId }) => {
+  const [roomData, setRoomData] = useState(null);
+  const [players, setPlayers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [handout, setHandout] = useState(null);
+
+  // Listener da sala (para mapSettings, mapView e handouts)
+  useEffect(() => {
+    if (!roomId) return;
+    
+    const roomRef = doc(db, 'rooms', roomId);
+    const unsub = onSnapshot(roomRef, (snapshot) => {
+      if (snapshot.exists()) {
+        setRoomData(snapshot.data());
+        setLoading(false);
+      } else {
+        setRoomData(null);
+        setLoading(false);
+      }
+    });
+    
+    return () => unsub();
+  }, [roomId]);
+
+  // Listener dos players/tokens (SUBCOLEÇÃO)
+  useEffect(() => {
+    if (!roomId) return;
+    
+    const playersRef = collection(db, 'rooms', roomId, 'players');
+    const unsub = onSnapshot(playersRef, (snapshot) => {
+      const tokensList = snapshot.docs.map(d => ({
+        ...d.data(),
+        uid: d.id
+      }));
+      setPlayers(tokensList);
+    });
+    
+    return () => unsub();
+  }, [roomId]);
+
+  // Listener de handouts para o streamer
+  useEffect(() => {
+    if (!roomId || !roomData) return;
+    
+    if (roomData.activeHandoutId && roomData.handoutTimestamp > (Date.now() - 60000)) {
+      if (!handout || handout.id !== roomData.activeHandoutId) {
+        const fetchHandout = async () => {
+          try {
+            const handoutRef = doc(db, 'rooms', roomId, 'handouts', roomData.activeHandoutId);
+            const handoutSnap = await getDoc(handoutRef);
+            
+            if (handoutSnap.exists()) {
+              const h = { id: handoutSnap.id, ...handoutSnap.data() };
+              if (!h.targets) {
+                const finalUrl = h.image || h.url;
+                setHandout({ ...h, url: finalUrl });
+              }
+            }
+          } catch (e) {
+            console.error("Erro ao baixar pista no stream", e);
+          }
+        };
+        fetchHandout();
+      }
+    }
+  }, [roomId, roomData?.activeHandoutId, roomData?.handoutTimestamp, handout]);
+
+  if (loading) {
+    return (
+      <div className="h-screen w-full bg-black flex flex-col items-center justify-center text-white">
+        <Loader2 className="w-12 h-12 animate-spin text-[#b91c1c] mb-4" />
+        <p className="text-xl font-bold">Conectando à Mesa...</p>
+        <p className="text-sm text-gray-500 mt-2">Room ID: {roomId}</p>
+      </div>
+    );
+  }
+
+  if (!roomData) {
+    return (
+      <div className="h-screen w-full bg-black flex flex-col items-center justify-center text-white">
+        <X className="w-16 h-16 text-red-500 mb-4" />
+        <p className="text-2xl font-bold">Sessão Encerrada</p>
+        <p className="text-gray-500 mt-2">A mesa foi fechada pelo Mestre.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-screen w-full bg-black overflow-hidden relative">
+      <style>{`::-webkit-scrollbar { display: none; } body { overflow: hidden; }`}</style>
+      
+      <div className="absolute inset-0 z-0">
+        <TableView 
+          players={players} 
+          mapSettings={roomData.mapSettings} 
+          isStreamMode={true}
+          syncedView={roomData.mapView || null}
+        />
+      </div>
+
+      {handout && (
+        <div className="fixed inset-0 z-[100] bg-black/95 flex flex-col items-center justify-center p-8 animate-in fade-in duration-500">
+          <div className="max-w-5xl w-full flex flex-col items-center">
+            <h3 className="text-white text-center mb-4 text-3xl font-bold font-serif tracking-wide">
+              {handout.title}
+            </h3>
+            <img 
+              src={handout.url} 
+              alt="Pista" 
+              className="w-full h-auto max-h-[80vh] object-contain rounded-lg shadow-2xl border border-white/10"
+            />
+          </div>
+          <button 
+            onClick={() => setHandout(null)}
+            className="absolute top-4 right-4 text-white/50 hover:text-white text-sm"
+          >
+            ✕ Fechar
+          </button>
+        </div>
+      )}
+
+      <div className="absolute bottom-4 right-4 z-50 flex items-center gap-2 bg-black/80 px-3 py-1.5 rounded-full border border-red-500/30">
+        <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse"></div>
+        <span className="text-red-500 text-xs font-bold uppercase tracking-wider">LIVE</span>
+      </div>
+    </div>
+  );
+};
+
+// --- GAME ROOM ---
 const GameRoom = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  
+  const isStreamMode = searchParams.get('mode') === 'stream';
+  const streamRoomId = searchParams.get('roomId');
+
   const { currentRoom, isHost, leaveRoom, removePlayer, roomPlayers } = useGame();
   const { user, nickname } = useAuth();
 
@@ -362,7 +486,6 @@ const GameRoom = () => {
   const [showPowerModal, setShowPowerModal] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false); 
   const [showDiceRoller, setShowDiceRoller] = useState(false); 
-  
   const [showMapController, setShowMapController] = useState(false);
 
   const [clues, setClues] = useState([]);
@@ -373,8 +496,18 @@ const GameRoom = () => {
   const myPlayer = roomPlayers.find(p => p.uid === user?.uid);
   const myCharacterId = myPlayer?.characterId;
 
+  const openStreamerWindow = () => {
+    if (!currentRoom?.id) {
+      toast.error("Sala não encontrada!");
+      return;
+    }
+    const streamUrl = `${window.location.origin}${window.location.pathname}?mode=stream&roomId=${currentRoom.id}`;
+    window.open(streamUrl, 'RPG_Stream_View', 'width=1280,height=720,menubar=no,toolbar=no,location=no,status=no');
+    toast.success("Janela do Streamer aberta! Use como fonte no OBS.");
+  };
+
   useEffect(() => {
-    if (!currentRoom?.id) return;
+    if (!currentRoom?.id || isStreamMode) return;
     const unsub = onSnapshot(doc(db, 'rooms', currentRoom.id), (docSnap) => {
         if (!docSnap.exists()) {
             toast.warning("A sessão foi encerrada pelo Mestre.");
@@ -382,9 +515,11 @@ const GameRoom = () => {
         }
     });
     return () => unsub();
-  }, [currentRoom?.id, navigate]);
+  }, [currentRoom?.id, navigate, isStreamMode]);
 
   useEffect(() => {
+    if (isStreamMode) return;
+    
     const onBackButtonEvent = (e) => {
         e.preventDefault();
         if (window.confirm("Você vai sair da mesa. Tem certeza?")) {
@@ -401,10 +536,10 @@ const GameRoom = () => {
         window.removeEventListener('popstate', onBackButtonEvent);
         window.removeEventListener('beforeunload', onBeforeUnload);
     };
-  }, []);
+  }, [isStreamMode, leaveRoom, navigate]);
 
   useEffect(() => {
-    if (isHost) { setClues([]); return; }
+    if (isHost || isStreamMode) { setClues([]); return; }
     if (myCharacterId) {
       const unsub = onSnapshot(doc(db, 'characters', myCharacterId), (docSnap) => {
         if (docSnap.exists()) {
@@ -422,7 +557,7 @@ const GameRoom = () => {
       });
       return unsub;
     }
-  }, [myCharacterId, isHost, prevNex]);
+  }, [myCharacterId, isHost, prevNex, isStreamMode]);
 
   const handleSummonCreature = async (creature, imageUrl) => {
     if (!currentRoom?.id) return;
@@ -479,8 +614,31 @@ const GameRoom = () => {
     }
   };
 
-  if (!currentRoom) return <div className="h-screen w-full bg-black flex items-center justify-center text-white">Carregando Realidade...</div>;
+  // MODO STREAMER
+  if (isStreamMode) {
+    if (!streamRoomId) {
+      return (
+        <div className="h-screen w-full bg-black flex flex-col items-center justify-center text-white">
+          <X className="w-16 h-16 text-red-500 mb-4" />
+          <p className="text-2xl font-bold">Erro: Room ID não encontrado</p>
+          <p className="text-gray-500 mt-2">Abra o modo stream pelo botão na sala.</p>
+        </div>
+      );
+    }
+    return <StreamerView roomId={streamRoomId} />;
+  }
 
+  // LOADING
+  if (!currentRoom) {
+    return (
+      <div className="h-screen w-full bg-black flex items-center justify-center text-white">
+        <Loader2 className="w-8 h-8 animate-spin mr-3" />
+        Carregando Realidade...
+      </div>
+    );
+  }
+
+  // MODO NORMAL
   return (
     <div className="min-h-screen bg-[#050505] p-4 pb-20 md:pb-4">
       {/* HEADER PRINCIPAL */}
@@ -532,6 +690,12 @@ const GameRoom = () => {
           {isHost && (
             <Button variant="outline" size="sm" onClick={() => setShowBestiary(true)} className="bg-black text-white border-white/20 hover:bg-white/10">
                 <Skull className="w-4 h-4 mr-2" /> Bestiário
+            </Button>
+          )}
+
+          {isHost && (
+            <Button variant="outline" size="sm" onClick={openStreamerWindow} className="bg-purple-900/30 text-purple-200 border-purple-500/30 hover:bg-purple-900/50 hover:border-purple-500/50" title="Abrir janela limpa para OBS">
+                <MonitorPlay className="w-4 h-4 mr-2" /> Stream
             </Button>
           )}
 
