@@ -123,8 +123,9 @@ export const calculateDerivedStats = (character) => {
   const classId = character.classId || 'combatente';
   const statsBase = CLASS_STATS_V1_3[classId] || CLASS_STATS_V1_3.combatente;
   
+  // CORREÇÃO: Usar totalLevels para multiplicar os ganhos, igualando a lógica "Base + 8 Aumentos" para NEX 40
   const totalLevels = Math.floor(nex / 5); 
-  const levelUps = Math.max(0, totalLevels - 1);
+  const levelUps = totalLevels; // Ajustado para bater com a regra descrita (8 aumentos no NEX 40)
 
   const rawAttributes = character.attributes || { agi: 1, for: 1, int: 1, pre: 1, vig: 1 };
   const buffs = character.buffs || []; 
@@ -160,6 +161,16 @@ export const calculateDerivedStats = (character) => {
   });
   if (hasSangueDeFerro) {
       pv += (totalLevels * 2); 
+  }
+
+  // --- IMPLEMENTAÇÃO: CASCA GROSSA (TROPA DE CHOQUE) ---
+  // +1 PV por 5% de NEX
+  // Verifica se a trilha é 'tropa de choque' (normalizada)
+  const trail = (character.trail || "").toLowerCase().replace(/_/g, " ");
+  const isTropaDeChoque = trail.includes('tropa de choque');
+  
+  if (isTropaDeChoque) {
+      pv += totalLevels; // +1 PV por nível (NEX/5)
   }
 
   // 4. ESFORÇO (PE)
@@ -212,6 +223,7 @@ export const calculateDerivedStats = (character) => {
     let maxArmorBonus = 0;
     let shieldBonus = 0;
     let otherBonus = 0;
+    let wearingHeavyArmor = false;
 
     inventory.forEach(item => {
       if (item.isEquipped && item.defense) {
@@ -227,13 +239,29 @@ export const calculateDerivedStats = (character) => {
         }
 
         if (item.type === 'armor') {
-             if (item.name.toLowerCase().includes('escudo')) shieldBonus = Math.max(shieldBonus, itemTotal);
-             else maxArmorBonus = Math.max(maxArmorBonus, itemTotal);
+             if (item.name.toLowerCase().includes('escudo')) {
+                 shieldBonus = Math.max(shieldBonus, itemTotal);
+             } else {
+                 maxArmorBonus = Math.max(maxArmorBonus, itemTotal);
+                 // Verifica se é pesada para Casca Grossa
+                 if (item.name.toLowerCase().includes('pesada') || item.category === 'III' || item.category === 'II') { 
+                     // Simplificação: Assume pesada se tiver "pesada" no nome ou categoria alta
+                     // Melhor seria ter um flag isHeavy no item, mas vamos pelo nome
+                     if (item.name.toLowerCase().includes('pesada')) wearingHeavyArmor = true;
+                 }
+             }
         } else {
              otherBonus += itemTotal;
         }
       }
     });
+    
+    // --- IMPLEMENTAÇÃO: CASCA GROSSA (DEFESA) ---
+    // Soma VIG na Defesa se usar armadura pesada
+    if (isTropaDeChoque && wearingHeavyArmor) {
+        defense += finalAttributes.vig;
+    }
+
     defense += maxArmorBonus + shieldBonus + otherBonus;
   }
 
@@ -454,7 +482,7 @@ export const getRitualLimit = (character) => {
     return limit;
 };
 
-// CORREÇÃO: Limite de Poderes Matemático (1 a cada 15 NEX)
+// Limite de Poderes Matemático (1 a cada 15 NEX)
 export const getPowerLimit = (nex) => {
     if (!nex || nex < 15) return 0;
     return Math.floor(nex / 15);
@@ -469,7 +497,7 @@ export const calculateSkillLimit = (character) => {
     return 2 + int;
 };
 
-// NOVA FUNÇÃO: Limite de Perícias Veteranas (NEX 35+)
+// Limite de Perícias Veteranas (NEX 35+)
 export const getVeteranoLimit = (character) => {
     if (!character || (character.nex || 0) < 35) return 0;
     const int = character.attributes?.int || 1;
