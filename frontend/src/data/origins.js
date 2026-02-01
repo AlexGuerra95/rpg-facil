@@ -95,7 +95,8 @@ export const ORIGINS = {
     description: 'Seu trabalho é descobrir a verdade, custe o que custar.',
     bonusSkills: ['Investigação', 'Percepção'],
     powerName: 'Faro para Pistas',
-    powerDescription: 'Gasta 1 PE para ter vantagem em testes de Investigação para procurar pistas.'
+    // CORREÇÃO: "Vantagem" -> "+5"
+    powerDescription: 'Gasta 1 PE para receber +5 em testes de Investigação para procurar pistas.'
   },
   lutador: {
     id: 'lutador',

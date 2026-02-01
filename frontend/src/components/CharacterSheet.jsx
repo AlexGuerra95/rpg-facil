@@ -16,7 +16,8 @@ import {
   getConditionDicePenalty,
   calculateTotalRD,
   getPatentData, 
-  PATENTS_DATA
+  PATENTS_DATA,
+  getVeteranoLimit // <--- ADICIONADO AQUI
 } from '../utils/calculations';
 import { SKILLS } from '../data/skills'; 
 import { POWER_SOUNDS } from '../data/powerSounds';
@@ -24,7 +25,7 @@ import { CLASSES } from '../data/classes';
 import { ASSETS } from '../utils/assets'; 
 import ConditionBadges from './ConditionBadges';
 import { useGame } from '../contexts/GameContext';
-import { useAuth } from '../contexts/AuthContext'; // Importando Auth
+import { useAuth } from '../contexts/AuthContext'; 
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog'; 
 import { Button } from './ui/button'; 
@@ -50,8 +51,8 @@ const TabTrigger = ({ active, id, onClick, icon: Icon, label }) => (
 );
 
 const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isGM = false }) => {
-  const { sendChatMessage, currentRoom, roomPlayers } = useGame(); // Pegando contexto da sala
-  const { user } = useAuth(); // Pegando usuário logado
+  const { sendChatMessage, currentRoom, roomPlayers } = useGame(); 
+  const { user } = useAuth(); 
   
   const [character, setCharacter] = useState(null);
   const [activeTab, setActiveTab] = useState('geral');
@@ -67,7 +68,6 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
 
   // --- CARREGAMENTO INTELIGENTE DE DADOS ---
   useEffect(() => {
-    // 1. Se veio dados iniciais (Ex: Monstro ou Preview), usa eles
     if (initialData) {
         setupCharacterData(initialData);
         return;
@@ -75,35 +75,23 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
 
     if (!characterId) return;
 
-    // 2. Se estamos numa sala, tentamos carregar DA SALA primeiro (Sincronia VTT)
     if (currentRoom?.id) {
         const roomPlayer = roomPlayers.find(p => p.characterId === characterId || p.uid === characterId);
         if (roomPlayer) {
-            // Achei o player na sala! Uso esses dados pois são os mais atuais no jogo
             setupCharacterData({ ...roomPlayer, id: characterId });
-            // Não dou return aqui porque ainda quero ouvir mudanças do banco se necessário,
-            // mas num cenário ideal, ouviríamos apenas a sala.
-            // Para simplificar, vamos deixar o onSnapshot abaixo rodar como backup ou para sincronia reversa.
         }
     }
 
-    // 3. Listener do Banco de Dados (Backup e Persistência)
     const charRef = doc(db, 'characters', characterId);
     const unsubscribe = onSnapshot(charRef, (snapshot) => {
       if (snapshot.exists()) {
         const rawData = snapshot.data();
-        
-        // Se eu já carreguei dados da sala e eles são mais recentes (ex: posição X/Y), 
-        // preciso ter cuidado para não sobrescrever com dados velhos do banco.
-        // Mas como vamos implementar o "Salvar Duplo", o banco deve estar atualizado.
-        
         setupCharacterData({ id: snapshot.id, ...rawData });
       }
     });
     return unsubscribe;
-  }, [characterId, initialData, currentRoom?.id, roomPlayers]); // Recarrega se a sala mudar
+  }, [characterId, initialData, currentRoom?.id, roomPlayers]);
 
-  // Helper para formatar os dados ao carregar
   const setupCharacterData = (data) => {
       const formatted = { 
             id: data.id, 
@@ -137,7 +125,6 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
       });
   };
 
-  // Efeito de Áudio do Poder
   useEffect(() => {
     const isActive = character?.specialPower?.isActive;
     const element = character?.specialPower?.element;
@@ -162,11 +149,9 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
   const handleDualSave = async (updates) => {
     if ((readOnly && !isGM) || !characterId) return;
 
-    // 1. Atualiza Interface Local (Optimistic UI)
     const updatedChar = { ...character, ...updates };
     setCharacter(updatedChar);
 
-    // Se houver atualização de status, reflete nos estados locais
     if (updates.currentPV !== undefined) setCurrentStats(p => ({ ...p, pv: updates.currentPV }));
     if (updates.currentPE !== undefined) setCurrentStats(p => ({ ...p, pe: updates.currentPE }));
     if (updates.currentSAN !== undefined) setCurrentStats(p => ({ ...p, san: updates.currentSAN }));
@@ -174,16 +159,11 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
     try {
         const promises = [];
 
-        // 2. Atualiza na SALA (Se estiver jogando) - Isso faz o item aparecer na mesa!
         if (currentRoom?.id) {
-            // Descobre o UID do alvo na sala
             let targetUid = null;
-            
-            // Se sou eu mesmo
             if (user?.uid && (character.ownerUid === user.uid || !character.ownerUid)) {
                 targetUid = user.uid;
             } 
-            // Se sou GM editando alguém
             else if (isGM) {
                 const playerInRoom = roomPlayers.find(p => p.characterId === characterId || p.uid === characterId);
                 if (playerInRoom) targetUid = playerInRoom.uid;
@@ -195,8 +175,7 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
             }
         }
 
-        // 3. Atualiza no BANCO DE DADOS (Persistência) - A menos que seja um monstro temporário
-        if (!initialData) { // Se não for dados iniciais estáticos (monstro do bestiário não salvo)
+        if (!initialData) { 
             const charRef = doc(db, 'characters', characterId);
             promises.push(updateDoc(charRef, updates));
         }
@@ -209,14 +188,12 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
     }
   };
 
-  // Handlers Refatorados para usar handleDualSave
   const handleStatChange = (stat, value) => {
     const newValue = typeof value === 'number' ? value : parseInt(value) || 0;
     handleDualSave({ [`current${stat.toUpperCase()}`]: newValue });
   };
 
   const handleGMBoost = (stat, amount) => {
-      // Como increment é função do Firestore, calculamos manual para o Dual Save funcionar bem em ambos
       const key = `current${stat.toUpperCase()}`;
       const currentVal = character[key] || 0;
       handleDualSave({ [key]: currentVal + amount });
@@ -240,9 +217,6 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
   };
 
   const handleFullUpdate = (updatedCharacter) => {
-      // Recebe o objeto inteiro, extrai o que mudou e salva
-      // Como InventoryTab e outros componentes podem retornar o objeto todo,
-      // passamos tudo para o DualSave (ele faz o merge com ...updates)
       const { id, ...dataToSave } = updatedCharacter;
       handleDualSave(dataToSave);
   };
@@ -283,7 +257,7 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
       sendChatMessage(`🌀 **${character.name}** transcendeu seus limites e despertou afinidade com **${element.toUpperCase()}**!`, 'system');
   };
 
-  // --- LÓGICA DE ROLAGEM E COMBATE (MANTIDA IGUAL) ---
+  // --- LÓGICA DE ROLAGEM E COMBATE ---
   const handleWeaponAttack = (weapon) => {
       const isRanged = weapon.type === 'weapon' && (weapon.range && weapon.range !== 'Curto');
       const isFirearm = weapon.damageType === 'Balístico' || isRanged;
@@ -431,8 +405,14 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
       return Math.max(1, base) + 2; 
   };
   const currentSkillsCount = Object.keys(character.trainedSkills || {}).length;
+  
+  // --- NOVOS CÁLCULOS VISUAIS PARA LIMITES ---
   const ritualLimit = getRitualLimit(character);
   const powerLimit = getPowerLimit(character.nex);
+  const chosenPowersCount = character.powers ? character.powers.length : 0;
+  
+  const veteranLimit = getVeteranoLimit(character);
+  const currentVeteranCount = Object.values(character.trainedSkills || {}).filter(d => d === 'Veterano' || d === 'Expert').length;
 
   const weapons = isMonster ? (character.attacks || []).map(atk => ({ name: atk.name, damage: atk.damage, critical: '-', range: '-', type: 'Ataque' })) : character.inventory?.filter(i => i.type === 'weapon') || [];
   const armors = !isMonster ? character.inventory?.filter(i => i.type === 'armor') || [] : [];
@@ -568,7 +548,17 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
               </div>
               {isMonster ? (<div className="p-4 bg-[#0f0f0f] rounded border border-[#333] text-gray-300 italic">{character.description}</div>) : (
                 <>
-                  <div className="mb-2 p-2 bg-[#0f0f0f] border border-[#2a2a2a] rounded text-xs text-gray-400 text-center">Perícias: <span className="text-white font-bold">{currentSkillsCount}</span> / {getSkillLimit()}</div>
+                  <div className="mb-2 p-2 bg-[#0f0f0f] border border-[#2a2a2a] rounded text-xs flex justify-between items-center text-gray-400">
+                      <span>Perícias: <span className="text-white font-bold">{currentSkillsCount}</span> / {getSkillLimit()}</span>
+                      
+                      {/* MOSTRAR LIMITE DE VETERANAS SE NEX >= 35 */}
+                      {character.nex >= 35 && (
+                          <span className={currentVeteranCount < veteranLimit ? 'text-green-500' : 'text-gray-400'}>
+                              Veteranas: <span className="font-bold text-white">{currentVeteranCount}</span> / {veteranLimit}
+                          </span>
+                      )}
+                  </div>
+                  
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2">{Object.values(SKILLS).map(skill => {
                         const result = calculateSkillModifier(skill.id, derivedStats.finalAttributes, character.trainedSkills, character.powers, character.buffs, character.conditions, character.inventory);
                         return (<button key={skill.id} onClick={() => rollDice(skill.name, result.dice, result.bonus, skill.attribute)} className="flex justify-between items-center p-3 border border-[#2a2a2a] bg-[#0f0f0f] rounded hover:bg-[#1a1a1a] transition-colors group"><div className="flex flex-col items-start"><span className="text-gray-300 group-hover:text-white font-medium">{skill.name}</span><div className="flex gap-2 mt-0.5"><span className="text-[10px] text-gray-600 uppercase tracking-wider">{skill.attribute}</span>{result.degree && (<span className={`text-[9px] uppercase px-1.5 rounded border ${getSkillBadgeColor(result.degree)}`}>{result.degree}</span>)}</div></div><div className="text-right"><span className={`text-lg font-bold ${result.bonus > 0 ? 'text-[#facc15]' : 'text-gray-600'}`}>{result.bonus > 0 ? `+${result.bonus}` : '+0'}</span></div></button>);
@@ -610,7 +600,16 @@ const CharacterSheet = ({ characterId, initialData = null, readOnly = false, isG
           )}
 
           {activeTab === 'poderes' && !isMonster && (
-            <PowersTab character={character} onUpdate={handleFullUpdate} readOnly={readOnly && !isGM} />
+            <>
+                {/* VALIDAÇÃO VISUAL DE PODERES */}
+                <div className="mb-3 px-2 text-xs flex justify-end">
+                    <span className={chosenPowersCount > powerLimit ? "text-red-500 font-bold bg-red-950/30 px-2 py-1 rounded border border-red-900" : "text-gray-400"}>
+                        Limites: <span className="text-white">{chosenPowersCount}</span> / {powerLimit} 
+                        {chosenPowersCount > powerLimit && " (EXCEDIDO!)"}
+                    </span>
+                </div>
+                <PowersTab character={character} onUpdate={handleFullUpdate} readOnly={readOnly && !isGM} />
+            </>
           )}
 
           {activeTab === 'protecao' && (

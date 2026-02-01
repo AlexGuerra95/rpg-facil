@@ -417,7 +417,7 @@ export const getPatentData = (arg1, arg2 = null) => {
 
 export const getPatentLimits = (arg1, arg2) => getPatentData(arg1, arg2).limits;
 
-// --- CORREÇÃO AQUI: CONTAGEM DE ITENS COM CATEGORIA REAL ---
+// --- CONTAGEM DE ITENS COM CATEGORIA REAL ---
 export const countCategoryItems = (inventory) => {
     const counts = { I: 0, II: 0, III: 0, IV: 0 };
     if (!inventory) return counts;
@@ -448,17 +448,16 @@ export const getRitualLimit = (character) => {
         const extraRituals = character.powers.filter(id => {
             const pId = typeof id === 'object' ? id.id : id;
             return pId === 'aprender_ritual' || pId === 'conhecimento_aprender_ritual';
-        }).length;
+        });
         limit += extraRituals;
     }
     return limit;
 };
 
+// CORREÇÃO: Limite de Poderes Matemático (1 a cada 15 NEX)
 export const getPowerLimit = (nex) => {
-    let count = 0;
-    if (nex >= 15) count++; if (nex >= 30) count++; if (nex >= 45) count++; if (nex >= 50) count++; 
-    if (nex >= 60) count++; if (nex >= 75) count++; if (nex >= 90) count++; if (nex >= 99) count++;
-    return count;
+    if (!nex || nex < 15) return 0;
+    return Math.floor(nex / 15);
 };
 
 export const calculateSkillLimit = (character) => {
@@ -468,6 +467,16 @@ export const calculateSkillLimit = (character) => {
     if (character.classId === 'especialista') return 9 + int;
     if (character.classId === 'ocultista') return 7 + int;
     return 2 + int;
+};
+
+// NOVA FUNÇÃO: Limite de Perícias Veteranas (NEX 35+)
+export const getVeteranoLimit = (character) => {
+    if (!character || (character.nex || 0) < 35) return 0;
+    const int = character.attributes?.int || 1;
+    
+    // Especialista: 5 + INT | Outros: 2 + INT
+    const base = character.classId === 'especialista' ? 5 : 2;
+    return base + int;
 };
 
 export const getMaxRitualCircle = (nex) => {

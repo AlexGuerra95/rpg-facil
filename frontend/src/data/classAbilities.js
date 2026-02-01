@@ -1,3 +1,5 @@
+// src/data/classAbilities.js
+
 export const CLASS_ABILITIES = {
   // --- COMBATENTE (BASE) ---
   combatente: [
@@ -40,10 +42,50 @@ export const CLASS_ABILITIES = {
 
   // --- ESPECIALISTA (BASE) ---
   especialista: [
-    { nex: 10, name: 'Eclético', description: 'Gasta 2 PE para receber benefícios de treinamento em perícia não treinada.', type: 'active', cost: 2 },
-    { nex: 40, name: 'Perito', description: 'Escolha 2 perícias: ganha +1d6 nelas.', type: 'passive' },
-    { nex: 65, name: 'Ingenosidade', description: 'Gasta 2 PE para somar seu INT em um teste de perícia.', type: 'active', cost: 2 },
-    { nex: 99, name: 'Mestre em Tudo', description: 'Qualquer perícia treinada vira Expert (+15).', type: 'passive' }
+    { 
+      nex: 10, 
+      name: 'Eclético', 
+      description: 'Gasta 2 PE para receber benefícios de treinamento em perícia não treinada.', 
+      type: 'active', 
+      cost: 2 
+    },
+    { 
+      nex: 10, // Exibido desde o início, mas o texto explica a progressão
+      name: 'Perito', 
+      description: 'Escolha 2 perícias: ganha +1d6 nelas. (Em NEX 25% o bônus sobe para 1d8, em NEX 55% para 1d10 e em NEX 85% para 1d12).', 
+      type: 'passive' 
+    },
+    { 
+      nex: 40, 
+      name: 'Engenhosidade', // Nova habilidade adicionada (CORREÇÃO DE REGRA)
+      description: 'Ao usar Eclético, pode gastar +2 PE para receber os benefícios de Veterano na perícia.', 
+      type: 'passive' 
+    },
+    { 
+      nex: 40, 
+      name: 'Aumento de Atributo', 
+      description: 'Aumenta um atributo em +1.', 
+      type: 'passive' 
+    },
+    { 
+      nex: 50, 
+      name: 'Aumento de Atributo', 
+      description: 'Aumenta um atributo em +1.', 
+      type: 'passive' 
+    },
+    { 
+      nex: 65, 
+      name: 'Ingenosidade (Aprimorada)', 
+      description: 'Gasta 2 PE para somar seu INT em um teste de perícia.', 
+      type: 'active', 
+      cost: 2 
+    },
+    { 
+      nex: 99, 
+      name: 'Mestre em Tudo', 
+      description: 'Qualquer perícia treinada vira Expert (+15).', 
+      type: 'passive' 
+    }
   ],
   // Trilhas de Especialista
   'atirador de elite': [
@@ -53,8 +95,18 @@ export const CLASS_ABILITIES = {
     { nex: 99, name: 'Tiro de Mestre', description: 'Ignora imunidade a crítico e resistências a dano balístico.', type: 'passive' }
   ],
   infiltrador: [
-    { nex: 10, name: 'Ataque Furtivo', description: '1x por rodada, causa +1d6 dano em alvo desprevenido ou flanqueado.', type: 'passive' },
-    { nex: 40, name: 'Gatuno', description: '+5 em Crime e Furtividade. Pode se mover normal furtivo.', type: 'passive' },
+    { 
+      nex: 10, 
+      name: 'Ataque Furtivo', 
+      description: '1x por rodada, causa +1d6 dano em alvo desprevenido ou flanqueado. (Aumenta para +2d6 em NEX 40%, +3d6 em NEX 65% e +4d6 em NEX 90%).', 
+      type: 'passive' 
+    },
+    { 
+      nex: 40, 
+      name: 'Gatuno', 
+      description: '+5 em Atletismo e Crime. Pode se mover normal furtivo sem penalidade.', // CORRIGIDO: Era Furtividade, agora é Atletismo
+      type: 'passive' 
+    },
     { nex: 65, name: 'Assassinar', description: 'Gasta ação completa e 3 PE: ataque causa dano massivo ou mata alvo vulnerável.', type: 'active', cost: 3 },
     { nex: 99, name: 'Sombra Fugaz', description: 'Gasta 5 PE para ficar invisível por uma cena.', type: 'active', cost: 5 }
   ],
