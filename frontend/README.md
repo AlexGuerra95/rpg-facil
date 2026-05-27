@@ -1,70 +1,36 @@
-# Getting Started with Create React App
+# RPG Fácil - Virtual Tabletop (Ordem Paranormal) 🎲
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Bem-vindo ao **RPG Fácil**, um Virtual Tabletop (VTT) moderno, rápido e construído especificamente para o sistema de RPG **Ordem Paranormal (v1.3)**.
 
-## Available Scripts
+Este projeto foi desenvolvido para permitir que Mestres e Jogadores tenham uma experiência imersiva, com sincronização em tempo real, automatização de cálculos complexos e ferramentas dedicadas para streaming.
 
-In the project directory, you can run:
+## ✨ Principais Funcionalidades
 
-### `npm start`
+* **Fichas de Personagem Automatizadas:** Cálculos automáticos de PV, PE, Sanidade, Limites de Poderes, Perícias Veteranas, Defesa e Carga (Peso) baseados no NEX, Classe, Trilha e Origem.
+* **Sincronização em Tempo Real:** Todas as alterações nas fichas, movimentação de tokens e mensagens são refletidas instantaneamente para todos os jogadores na sala, garantindo uma fluidez perfeita.
+* **Modo Streamer (Visão para OBS):** Um ecrã limpo dedicado apenas ao mapa e às pistas, ocultando barras de ferramentas e informações secretas do Mestre durante as transmissões.
+* **Painel do Mestre (GM Panel):** Controlo total sobre a mesa. O Mestre pode aplicar buffs/nerfs diretos (PV, PE, SAN), mudar a patente dos jogadores, e invocar ameaças do Bestiário diretamente para o mapa.
+* **Sistema de Investigação e Handouts:** Envie imagens e pistas diretamente para o ecrã dos jogadores com um clique. Os jogadores podem guardar essas pistas no seu próprio "Mural de Investigação".
+* **Mapa Tático (Grid):** Movimentação de tokens sincronizada, ajustes de escala para diferentes tamanhos de criaturas (Grande, Enorme, Colossal) e suporte a mapas personalizados.
+* **Chat e Rolagem de Dados Inteligente:** Rolagens automatizadas com base nas perícias e armas diretamente da ficha. Inclui cálculos de modificadores, penalidades e efeitos sonoros para sucessos críticos.
+* **Exportação em PDF:** Guarde o progresso gerando um PDF completo e estilizado da ficha do personagem.
+* **Nivelamento Automático:** Deteção automática de aumento de NEX com alertas visuais e sonoros para o nível alcançado (Level Up).
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+## 🛠️ Tecnologias Utilizadas
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+* **Frontend:** React.js, React Router DOM
+* **Estilização:** Tailwind CSS, Shadcn/UI (Radix UI), Lucide Icons
+* **Backend/Base de Dados:** Firebase (Firestore, Authentication)
+* **Utilitários:** jsPDF e html2canvas (para exportação de fichas), Sonner (para notificações/toasts)
 
-### `npm test`
+## 🚀 Como Executar o Projeto Localmente
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+### Pré-requisitos
+Certifique-se de ter o [Node.js](https://nodejs.org/) instalado no seu computador.
 
-### `npm run build`
-
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
-
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
-
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
-
-### `npm run eject`
-
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
-
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
-
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+### 1. Instalação
+Clone este repositório e instale as dependências:
+```bash
+git clone [https://github.com/seu-usuario/rpg-facil.git](https://github.com/seu-usuario/rpg-facil.git)
+cd rpg-facil
+npm install
